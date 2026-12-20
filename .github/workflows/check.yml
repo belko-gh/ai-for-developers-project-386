@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -17,4 +17,6 @@ jobs:
           version: "2026.12.13"
           cache: false
       - run: mise run setup
+      - name: Install Chromium and system dependencies
+        run: mise exec -- npm exec -- playwright install --with-deps chromium --only-shell
       - run: mise run check

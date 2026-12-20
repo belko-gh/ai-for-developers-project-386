@@ -52,6 +52,10 @@ run = "npm start"
 description = "Run the HTTP smoke test"
 run = "npm test"
 
+[tasks."test:e2e"]
+description = "Build the application and run the Playwright browser tests"
+run = "npm run test:e2e"
+
 [tasks.lint]
 description = "Lint project files"
 run = "npm run lint"
@@ -61,8 +65,8 @@ description = "Check TypeScript types"
 run = "npm run typecheck"
 
 [tasks.check]
-description = "Check generated files, lint, typecheck, test and build"
-depends = ["generate:check", "lint", "typecheck", "test", "build"]
+description = "Check generated files, lint, types, build, HTTP and browser tests"
+depends = ["generate:check", "lint", "typecheck", "test", "test:e2e"]
 
 [daemons.backend]
 run = "exec node --watch backend/src/server.ts"

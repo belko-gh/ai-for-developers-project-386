@@ -14,7 +14,7 @@ export default defineConfig({
   webServer: [
     { command: 'vite frontend', url: viteUrl },
     {
-      command: 'npm run build && npm start',
+      command: 'npm start',
       url: fastifyUrl,
       env: { HOST: '127.0.0.1' },
       timeout: 60_000,

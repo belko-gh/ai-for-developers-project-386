@@ -113,22 +113,22 @@ Vite передаёт Fastify. Логи доступны через `mise daemon
 `api/openapi.yaml`, `frontend/src/api/generated/` и `backend/src/generated/`.
 Эти файлы хранятся в Git и обновляются только генератором.
 
-```bash
-mise run test
-mise run check
-```
-
 `mise run check` сравнивает результат повторной генерации, запускает линтер,
-проверку типов, HTTP-тест и сборку. `pre-commit` проверяет подготовленные
-файлы, `pre-push` и GitHub Actions запускают полную проверку.
+проверку типов, сборку, HTTP-тест и браузерные тесты Playwright. Перед первым
+запуском установите Chromium. На чистом Ubuntu добавьте `--with-deps` к команде
+установки Chromium, чтобы установить системные библиотеки, как в GitHub Actions.
 
-Браузерные тесты запускаются отдельно. Установите Chromium для Playwright и
-освободите порты `5173` и `3000`: тесты сами запускают Vite и собранный Fastify.
+Освободите порты `5173` и `3000`: браузерные тесты сами запускают Vite и
+собранный Fastify.
 
 ```bash
 mise exec -- npm exec -- playwright install chromium --only-shell
-mise exec -- npm run test:e2e
+mise run check
 ```
+
+Для отдельных прогонов используйте `mise run test` (HTTP-тест) и
+`mise run test:e2e` (браузерные тесты). `pre-commit` проверяет подготовленные
+файлы, `pre-push` и GitHub Actions запускают полную проверку.
 
 ### Сборка и запуск
 
