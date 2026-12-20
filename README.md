@@ -64,20 +64,82 @@
 
 
 ## Стек
-- Разное
+
+- Node.js 24 LTS, npm, TypeScript, Fastify.
+- React, Vite и Mantine.
+- TypeSpec → OpenAPI → Hey API: клиентский Fetch SDK и типы обработчиков.
+  Fastify регистрирует маршруты из OpenAPI через `fastify-openapi-glue`.
+- Vitest, Oxlint, mise, hk, Pitchfork и GitHub Actions.
 
 ## Установка
 
-<!-- Опишите установку: клонирование, зависимости, переменные окружения -->
+Установите [mise](https://mise.jdx.dev/installing-mise.html) версии `2026.12.13`
+или новее. Для локального запуска переменные окружения не нужны.
 
 ```bash
 git clone https://github.com/belko-gh/ai-for-developers-project-386.git
 cd ai-for-developers-project-386
+mise trust
+mise install --locked
+mise run setup
+mise exec -- hk install --mise
 ```
 
 ## Использование
 
 <!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
+
+### Разработка
+
+```bash
+mise run dev
+mise daemons status
+curl -fsS http://127.0.0.1:5173/api/health
+mise daemons stop
+```
+
+Pitchfork запускает Vite на `127.0.0.1:5173` и Fastify на `127.0.0.1:3000`.
+Откройте `http://127.0.0.1:5173`: страница покажет статус API. Запросы к `/api`
+Vite передаёт Fastify. Логи доступны через `mise daemons logs backend`
+и `mise daemons logs frontend`.
+
+Если приложение запущено на удалённой машине, выполните на своей машине
+`ssh -N -L 127.0.0.1:5173:127.0.0.1:5173 user@host` и откройте тот же URL.
+
+### Контракт и проверки
+
+После правки `api/main.tsp` выполните `mise run generate`. Генерация обновляет
+`api/openapi.yaml`, `frontend/src/api/generated/` и `backend/src/generated/`.
+Эти файлы хранятся в Git и обновляются только генератором.
+
+```bash
+mise run test
+mise run check
+```
+
+`mise run check` сравнивает результат повторной генерации, запускает линтер,
+проверку типов, HTTP-тест и сборку. `pre-commit` проверяет подготовленные
+файлы, `pre-push` и GitHub Actions запускают полную проверку.
+
+### Сборка и запуск
+
+```bash
+mise run build
+mise run start
+```
+
+Fastify отдаёт страницу и API на `http://127.0.0.1:3000`. Остановите
+daemons разработки перед запуском: backend использует тот же порт.
+
+Для запуска в Docker:
+
+```bash
+docker build -t call-calendar .
+docker run --rm -p 127.0.0.1:3000:3000 call-calendar
+```
+
+При удалённом запуске пробросьте порт `3000` через SSH по тому же принципу,
+что и порт `5173`.
 
 ---
 
