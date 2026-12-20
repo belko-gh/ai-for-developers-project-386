@@ -21,6 +21,7 @@ export function buildApp({ logger = false, serveFrontend = false } = {}) {
     app.register(fastifyStatic, {
       root: fileURLToPath(new URL('../../frontend/dist/', import.meta.url)),
     })
+    app.get('/booking', (_request, reply) => reply.sendFile('index.html'))
   }
 
   return app

@@ -7,7 +7,7 @@ import App from './App.tsx'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MantineProvider>
-      <App />
+      <App pathname={window.location.pathname} />
     </MantineProvider>
   </StrictMode>,
 )

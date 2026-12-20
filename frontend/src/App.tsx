@@ -1,39 +1,28 @@
-import { Container, Stack, Text, Title } from '@mantine/core'
-import { useEffect, useState } from 'react'
-import { getHealth } from './api/generated'
+import { Anchor, Button, Container, Stack, Text, Title } from '@mantine/core'
 
-export default function App() {
-  const [status, setStatus] = useState('Проверяем доступность API…')
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function checkHealth() {
-      try {
-        const { data } = await getHealth({
-          baseUrl: window.location.origin,
-          signal: controller.signal,
-          throwOnError: true,
-        })
-        if (!controller.signal.aborted) {
-          setStatus(data.status === 'ok' ? 'API доступен' : 'Неожиданный ответ API')
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setStatus('API недоступен')
-        }
-      }
-    }
-
-    void checkHealth()
-    return () => controller.abort()
-  }, [])
-
+export default function App({ pathname }: { pathname: string }) {
   return (
-    <Container component="main" size="sm" py="xl">
-      <Stack>
-        <Title>Календарь звонков</Title>
-        <Text role="status">{status}</Text>
+    <Container
+      component="main"
+      size="xs"
+      py="xl"
+      mih="100dvh"
+      display="grid"
+      style={{ placeItems: 'center' }}
+    >
+      <Stack align="center" ta="center">
+        <Title>Запись на звонок</Title>
+        {pathname === '/booking' ? (
+          <>
+            <Text>Запись пока недоступна</Text>
+            <Anchor href="/">На главную</Anchor>
+          </>
+        ) : (
+          <>
+            <Text>Сервис для записи на звонок с владельцем календаря</Text>
+            <Button component="a" href="/booking">Перейти к записи</Button>
+          </>
+        )}
       </Stack>
     </Container>
   )
