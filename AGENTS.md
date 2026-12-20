@@ -26,3 +26,17 @@
 - Dev-порты оставляй на loopback. Удалённый доступ — через SSH-туннель.
 - Не изменяй, не удаляй и не переименовывай `.github/workflows/hexlet-check.yml`.
 - Используй Conventional Commits: `type(scope): description`, где scope необязателен.
+
+## Agent skills
+
+### Issue tracker
+
+Задачи ведём в GitHub Issues. Перед работой с ними прочитай `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Для triage используем стандартные метки. Перед назначением меток прочитай `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Один доменный контекст (`single-context`). Перед работой с доменом прочитай `docs/agents/domain.md`.
