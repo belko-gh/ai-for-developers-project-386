@@ -119,8 +119,16 @@ mise run check
 ```
 
 `mise run check` сравнивает результат повторной генерации, запускает линтер,
-проверку типов, тесты и сборку. `pre-commit` проверяет подготовленные
+проверку типов, HTTP-тест и сборку. `pre-commit` проверяет подготовленные
 файлы, `pre-push` и GitHub Actions запускают полную проверку.
+
+Браузерные тесты запускаются отдельно. Установите Chromium для Playwright и
+освободите порты `5173` и `3000`: тесты сами запускают Vite и собранный Fastify.
+
+```bash
+mise exec -- npm exec -- playwright install chromium --only-shell
+mise exec -- npm run test:e2e
+```
 
 ### Сборка и запуск
 

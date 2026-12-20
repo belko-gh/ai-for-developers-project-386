@@ -1,0 +1,23 @@
+import { defineConfig, devices } from '@playwright/test'
+
+const viteUrl = 'http://127.0.0.1:5173'
+const fastifyUrl = 'http://127.0.0.1:3000'
+
+export default defineConfig({
+  testDir: './frontend/e2e',
+  testMatch: '**/*.e2e.ts',
+  outputDir: '.cache/playwright',
+  projects: [
+    { name: 'vite', use: { ...devices['Desktop Chrome'], baseURL: viteUrl } },
+    { name: 'fastify', use: { ...devices['Pixel 7'], baseURL: fastifyUrl } },
+  ],
+  webServer: [
+    { command: 'vite frontend', url: viteUrl },
+    {
+      command: 'npm run build && npm start',
+      url: fastifyUrl,
+      env: { HOST: '127.0.0.1' },
+      timeout: 60_000,
+    },
+  ],
+})

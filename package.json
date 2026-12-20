@@ -15,6 +15,7 @@
     "build": "tsc -p backend/tsconfig.build.json && vite build frontend",
     "start": "node backend/dist/server.js --serve-frontend",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "lint": "oxlint --deny-warnings",
     "typecheck": "tsc --noEmit -p backend && tsc --noEmit -p frontend/tsconfig.app.json && tsc --noEmit -p frontend/tsconfig.node.json"
   },
@@ -29,6 +30,7 @@
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "0.99.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
