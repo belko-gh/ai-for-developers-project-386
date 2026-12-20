@@ -16,7 +16,6 @@ jobs:
         with:
           version: "2026.12.13"
           cache: false
-      - run: mise run setup
-      - name: Install Chromium and system dependencies
-        run: mise exec -- npm exec -- playwright install --with-deps chromium --only-shell
+      - name: Install npm dependencies and Chromium
+        run: mise run setup:browser
       - run: mise run check

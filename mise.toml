@@ -15,6 +15,11 @@ _.path = ["node_modules/.bin"]
 description = "Install npm dependencies from the lockfile"
 run = "npm ci"
 
+[tasks."setup:browser"]
+description = "Install locked npm dependencies, Chromium and its system libraries"
+depends = ["setup"]
+run = "playwright install --with-deps chromium --only-shell"
+
 [tasks.generate]
 description = "Generate OpenAPI, the frontend SDK and Fastify routes"
 run = ["npm run generate:openapi", "npm run generate:frontend", "npm run generate:backend"]

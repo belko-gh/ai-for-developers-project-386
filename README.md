@@ -81,9 +81,14 @@ git clone https://github.com/belko-gh/ai-for-developers-project-386.git
 cd ai-for-developers-project-386
 mise trust
 mise install --locked
-mise run setup
+mise run setup:browser
 mise exec -- hk install --mise
 ```
+
+`mise run setup:browser` устанавливает npm-зависимости из `package-lock.json`,
+совместимый с этой версией Playwright Chromium и его системные библиотеки.
+На Linux для установки системных пакетов нужны права `sudo`. Запускайте задачу
+от своего пользователя, чтобы Chromium установился в его кеш Playwright.
 
 ## Использование
 
@@ -114,15 +119,14 @@ Vite передаёт Fastify. Логи доступны через `mise daemon
 Эти файлы хранятся в Git и обновляются только генератором.
 
 `mise run check` сравнивает результат повторной генерации, запускает линтер,
-проверку типов, сборку, HTTP-тест и браузерные тесты Playwright. Перед первым
-запуском установите Chromium. На чистом Ubuntu добавьте `--with-deps` к команде
-установки Chromium, чтобы установить системные библиотеки, как в GitHub Actions.
+проверку типов, сборку, HTTP-тест и браузерные тесты Playwright. При обновлении
+Playwright или ошибке `Executable doesn't exist` повторите `mise run setup:browser`.
+GitHub Actions использует ту же задачу установки.
 
 Освободите порты `5173` и `3000`: браузерные тесты сами запускают Vite и
 собранный Fastify.
 
 ```bash
-mise exec -- npm exec -- playwright install chromium --only-shell
 mise run check
 ```
 
