@@ -8,6 +8,10 @@
 
 Как это должно работать: https://files.hexlet.app/a/2ipc5m
 
+Публичное приложение на Render: <https://ai-for-developers-project-386-jdhq.onrender.com>.
+Данные хранятся в памяти: при перезапуске приложения созданные типы встреч
+и бронирования сбрасываются.
+
 # Запись на звонок
 Упрощённый сервис бронирования встреч по мотивам [cal.com](https://cal.com).
 
@@ -155,6 +159,26 @@ docker run --rm -p 127.0.0.1:3000:3000 call-calendar
 
 При удалённом запуске пробросьте порт `3000` через SSH по тому же принципу,
 что и порт `5173`.
+
+### Подключение Render MCP в OpenCode
+
+Сервер `render` уже настроен в корневом [`opencode.json`](opencode.json).
+OpenCode подставляет значение `RENDER_API_KEY` в заголовок `Authorization`
+при подключении к `https://mcp.render.com/mcp`.
+
+1. Создайте API-ключ в [настройках Render](https://dashboard.render.com/u/settings?add-api-key).
+2. Откройте Bash в корне репозитория и введите ключ при запросе. Ввод не
+   отображается, а ключ не нужно записывать в `opencode.json` или другие
+   файлы проекта.
+
+   ```bash
+   read -rs -p 'Render API key: ' RENDER_API_KEY
+   export RENDER_API_KEY
+   ```
+
+3. В том же терминале выполните `opencode mcp list` и убедитесь, что у
+   `render` статус `connected`. Затем запустите `opencode` из этого же
+   терминала.
 
 ---
 
