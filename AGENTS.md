@@ -26,6 +26,8 @@
 - Dev-порты оставляй на loopback. Удалённый доступ — через SSH-туннель.
 - Не изменяй, не удаляй и не переименовывай `.github/workflows/hexlet-check.yml`.
 - Используй Conventional Commits: `type(scope): description`, где scope необязателен.
+- В теле каждого коммита реализации указывай связанные тикеты GitHub:
+  `Refs: #14` или `Refs: #14, #16`.
 
 ## Agent skills
 

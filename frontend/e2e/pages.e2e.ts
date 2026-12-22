@@ -9,37 +9,77 @@ test('гость видит назначение сервиса на главн�
   expect((await page.reload())?.status()).toBe(200)
 })
 
-test('гость переходит к записи и возвращается кнопкой браузера «Назад»', async ({ page }) => {
-  await page.goto('/')
+for (const [label, pathname] of [
+  ['Записаться на звонок', '/booking'],
+  ['Управление календарём', '/owner'],
+]) {
+  test(`после перехода «${label}» можно вернуться кнопкой браузера «Назад»`, async ({ page }) => {
+    await page.goto('/')
 
-  const bookingLink = page.getByRole('link', { name: 'Перейти к записи' })
-  await expect(bookingLink).toBeInViewport({ ratio: 1 })
-  await bookingLink.click()
-  await expect(page).toHaveURL('/booking')
+    const link = page.getByRole('link', { name: label })
+    await expect(link).toBeInViewport({ ratio: 1 })
+    await link.click()
+    await expect(page).toHaveURL(pathname)
 
-  await page.goBack()
-  await expect(page).toHaveURL('/')
-  await expect(bookingLink).toBeVisible()
-})
+    await page.goBack()
+    await expect(page).toHaveURL('/')
+    await expect(link).toBeVisible()
+  })
 
-test('гость видит заглушку записи по прямой ссылке и после обновления', async ({ page }) => {
+  test(`со страницы ${pathname} можно вернуться на главную по ссылке`, async ({ page }) => {
+    await page.goto(pathname)
+
+    await page.getByRole('link', { name: 'На главную' }).click()
+    await expect(page).toHaveURL('/')
+  })
+}
+
+test('гость загружает каталог по прямой ссылке и после обновления', async ({ page }) => {
+  const initialCatalog = page.waitForResponse('**/api/meeting-types')
   const response = await page.goto('/booking')
-  const placeholder = page.getByText('Запись пока недоступна', { exact: true })
+  const heading = page.getByRole('heading', { name: 'Каталог типов встреч' })
 
   expect(response?.status()).toBe(200)
-  await expect(placeholder).toBeVisible()
+  expect((await initialCatalog).status()).toBe(200)
+  await expect(heading).toBeVisible()
+
+  const refreshedCatalog = page.waitForResponse('**/api/meeting-types')
   expect((await page.reload())?.status()).toBe(200)
-  await expect(placeholder).toBeVisible()
+  expect((await refreshedCatalog).status()).toBe(200)
+  await expect(heading).toBeVisible()
 })
 
-test('со страницы записи гость может вернуться на главную по ссылке', async ({ page }) => {
+test('гость отличает сбой загрузки каталога от пустого результата и может повторить запрос', async ({ page }) => {
+  await page.route('**/api/meeting-types', (route) => route.fulfill({
+    status: 500,
+    json: { code: 'INTERNAL_ERROR', message: 'Не удалось загрузить каталог типов встреч.' },
+  }))
   await page.goto('/booking')
 
-  await page.getByRole('link', { name: 'На главную' }).click()
-  await expect(page).toHaveURL('/')
+  const error = page.getByRole('alert')
+  const empty = page.getByText('Пока нет доступных типов встреч')
+  await expect(error).toHaveText('Не удалось загрузить каталог типов встреч')
+  await expect(empty).not.toBeVisible()
+
+  await page.unroute('**/api/meeting-types')
+  await page.getByRole('button', { name: 'Повторить' }).click()
+  await expect(error).not.toBeVisible()
+  await expect(empty.or(page.getByRole('article').first())).toBeVisible()
 })
 
-test('публичные страницы загружаются без запросов к API', async ({ page }) => {
+test('страницу владельца можно открыть напрямую и обновить', async ({ page }) => {
+  const response = await page.goto('/owner')
+  const heading = page.getByRole('heading', { name: 'Управление календарём' })
+  const notice = page.getByText('Открытый учебный режим', { exact: false })
+
+  expect(response?.status()).toBe(200)
+  await expect(heading).toBeVisible()
+  await expect(notice).toBeVisible()
+  expect((await page.reload())?.status()).toBe(200)
+  await expect(heading).toBeVisible()
+})
+
+test('главная загружается без запросов к API', async ({ page }) => {
   const apiRequests: string[] = []
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
@@ -48,9 +88,7 @@ test('публичные страницы загружаются без запр
     }
   })
 
-  for (const pathname of ['/', '/booking']) {
-    await page.goto(pathname, { waitUntil: 'networkidle' })
-  }
+  await page.goto('/', { waitUntil: 'networkidle' })
 
   expect(apiRequests).toEqual([])
 })
