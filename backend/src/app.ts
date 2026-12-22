@@ -14,6 +14,11 @@ const meetingTypeFieldMessages: ReadonlyMap<string, string> = new Map([
   ['durationMinutes', invalidDurationMessage],
   ['description', 'Введите описание длиной до 500 символов.'],
 ])
+const readFailureMessages: ReadonlyMap<string, string> = new Map([
+  ['listMeetingTypes', 'Не удалось загрузить каталог типов встреч.'],
+  ['getAvailability', 'Не удалось загрузить свободные слоты.'],
+  ['listUpcomingMeetings', 'Не удалось загрузить список встреч.'],
+])
 
 function availabilityFor(durationMinutes: number, now: number, isOccupied: (interval: Interval) => boolean): Availability {
   const days = bookingWindow(now).map((day) => {
@@ -38,12 +43,10 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
   const calendar = createCalendarStore()
   app.addHook('onRoute', (route) => {
     const { schema } = route
-    if (!schema || !('operationId' in schema)) return
+    if (!schema || !('operationId' in schema) || typeof schema.operationId !== 'string') return
 
-    if (schema.operationId === 'listMeetingTypes' || schema.operationId === 'getAvailability') {
-      const failureMessage = schema.operationId === 'listMeetingTypes'
-        ? 'Не удалось загрузить каталог типов встреч.'
-        : 'Не удалось загрузить свободные слоты.'
+    const failureMessage = readFailureMessages.get(schema.operationId)
+    if (failureMessage) {
       route.onRequest = async (_request, reply) => {
         reply.header('Cache-Control', 'no-store')
       }
@@ -195,6 +198,9 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
       }
 
       reply.code(201).send(confirmation)
+    },
+    listUpcomingMeetings(_request, reply) {
+      reply.code(200).send(calendar.listUpcomingMeetings(now()))
     },
   }
 

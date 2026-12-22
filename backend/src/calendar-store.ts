@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { formatUtcInstant } from './calendar-time.ts'
-import type { BookingConfirmation, MeetingType } from './generated/types.gen.ts'
+import type { BookingConfirmation, MeetingType, UpcomingMeeting } from './generated/types.gen.ts'
 
 export type Interval = { startAt: number; endAt: number }
 type Meeting = Interval & { meetingTypeId: string }
@@ -37,6 +37,12 @@ export function createCalendarStore() {
     },
     findSuccessfulAttempt(attemptId: string) {
       return successfulAttempts.get(attemptId)
+    },
+    listUpcomingMeetings(now: number): UpcomingMeeting[] {
+      return [...successfulAttempts.values()]
+        .filter(({ meeting }) => meeting.startAt > now)
+        .sort((left, right) => left.meeting.startAt - right.meeting.startAt)
+        .map(({ confirmation: { meetingTypeName, startAt, endAt } }) => ({ meetingTypeName, startAt, endAt }))
     },
     bookMeeting(attemptId: string, meetingType: MeetingType, interval: Interval) {
       if (isOccupied(interval)) return undefined

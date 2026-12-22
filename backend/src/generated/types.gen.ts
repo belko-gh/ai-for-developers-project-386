@@ -100,6 +100,12 @@ export type Slot = {
     endAt: UtcInstant;
 };
 
+export type UpcomingMeeting = {
+    meetingTypeName: string;
+    startAt: UtcInstant;
+    endAt: UtcInstant;
+};
+
 export type UtcInstant = string;
 
 export type GetHealthData = {
@@ -259,3 +265,28 @@ export type CreateMeetingResponses = {
 };
 
 export type CreateMeetingResponse = CreateMeetingResponses[keyof CreateMeetingResponses];
+
+export type ListUpcomingMeetingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/meetings/upcoming';
+};
+
+export type ListUpcomingMeetingsErrors = {
+    /**
+     * Server error
+     */
+    500: ApiError;
+};
+
+export type ListUpcomingMeetingsError = ListUpcomingMeetingsErrors[keyof ListUpcomingMeetingsErrors];
+
+export type ListUpcomingMeetingsResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: Array<UpcomingMeeting>;
+};
+
+export type ListUpcomingMeetingsResponse = ListUpcomingMeetingsResponses[keyof ListUpcomingMeetingsResponses];

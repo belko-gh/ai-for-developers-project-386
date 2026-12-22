@@ -175,6 +175,33 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateMeetingRequest'
+  /api/meetings/upcoming:
+    get:
+      operationId: listUpcomingMeetings
+      description: Встречи всех типов, начало которых строго позже текущего времени, по возрастанию времени начала.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UpcomingMeeting'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
 components:
   schemas:
     ApiError:
@@ -345,6 +372,19 @@ components:
         - startAt
         - endAt
       properties:
+        startAt:
+          $ref: '#/components/schemas/UtcInstant'
+        endAt:
+          $ref: '#/components/schemas/UtcInstant'
+    UpcomingMeeting:
+      type: object
+      required:
+        - meetingTypeName
+        - startAt
+        - endAt
+      properties:
+        meetingTypeName:
+          type: string
         startAt:
           $ref: '#/components/schemas/UtcInstant'
         endAt:

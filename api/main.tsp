@@ -165,3 +165,21 @@ op createMeeting(@body body: CreateMeetingRequest):
   | ApiErrorResponse<415>
   | ApiErrorResponse<422>
   | ApiErrorResponse<500>;
+
+model UpcomingMeeting {
+  meetingTypeName: string;
+  startAt: UtcInstant;
+  endAt: UtcInstant;
+}
+
+@get
+@route("/api/meetings/upcoming")
+@operationId("listUpcomingMeetings")
+@doc("Встречи всех типов, начало которых строго позже текущего времени, по возрастанию времени начала.")
+op listUpcomingMeetings():
+  {
+    @statusCode status: 200;
+    @header("Cache-Control") cacheControl: "no-store";
+    @body body: UpcomingMeeting[];
+  }
+  | ApiErrorResponse<500>;
