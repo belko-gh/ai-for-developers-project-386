@@ -98,44 +98,71 @@ test('confirms a booking with its normalized meeting type ID and a server-calcul
   })
 })
 
-test('replays a successful attempt at equivalent instants, even after the meeting starts', async () => {
+test('replays a successful attempt at equivalent instants without saving a second meeting, even after it starts', async () => {
   const meetingTypeId = await createMeetingType('Консультация', 30)
   const attemptId = randomUUID()
-  const booking = await book(meetingTypeId, '2026-12-22T10:00:00+03:00', attemptId)
+  const startAt = '2026-12-22T07:00:00Z'
+  const booking = await book(meetingTypeId, startAt, attemptId)
   expect(booking.statusCode).toBe(201)
 
-  for (const equivalentStart of ['2026-12-22t07:00:00z', '2026-12-22T02:00:00.00-05:00', '2026-12-21T07:01:00-23:59']) {
+  for (const equivalentStart of [
+    '2026-12-22t07:00:00z',
+    '2026-12-22T10:00:00+03:00',
+    '2026-12-22T02:00:00.00-05:00',
+    '2026-12-21T07:01:00-23:59',
+  ]) {
     const equivalent = await book(meetingTypeId.toUpperCase(), equivalentStart, attemptId.toUpperCase())
     expect(equivalent.statusCode).toBe(201)
     expect(equivalent.json()).toEqual(booking.json())
   }
 
-  const upcoming = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
-  expect(upcoming.statusCode).toBe(200)
-  expect(upcoming.json()).toEqual([{
-    meetingTypeName: 'Консультация',
-    startAt: '2026-12-22T07:00:00Z',
-    endAt: '2026-12-22T07:30:00Z',
-  }])
-
+  const beforeStart = now
   now = Date.parse('2026-12-22T07:01:00Z')
   const afterStart = await book(meetingTypeId, '2026-12-22T07:00:00.000Z', attemptId)
   expect(afterStart.statusCode).toBe(201)
   expect(afterStart.json()).toEqual(booking.json())
 
-  expectError(await book(randomUUID(), '2026-12-22T07:00:00Z', attemptId), 409, 'ATTEMPT_MISMATCH')
-  expectError(await book(meetingTypeId, '2026-12-22T07:00:00.001Z', attemptId), 409, 'ATTEMPT_MISMATCH')
-  expectError(await book(meetingTypeId, '2026-12-22T08:00:00Z', attemptId), 409, 'ATTEMPT_MISMATCH')
-  expect((await book(meetingTypeId, '2026-12-22T08:00:00Z')).statusCode).toBe(201)
+  // The upcoming list only exposes saved meetings while their start is in the future.
+  now = beforeStart
+  const upcoming = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
+  expect(upcoming.statusCode).toBe(200)
+  expect(upcoming.json()).toEqual([{
+    meetingTypeName: 'Консультация',
+    startAt,
+    endAt: '2026-12-22T07:30:00Z',
+  }])
+})
+
+test('rejects a reused attempt ID for a different meeting type or start without saving another meeting', async () => {
+  const consultation = await createMeetingType('Консультация', 30)
+  const introduction = await createMeetingType('Знакомство', 15)
+  const attemptId = randomUUID()
+  const startAt = '2026-12-22T07:00:00Z'
+  const laterStart = '2026-12-22T08:00:00Z'
+  expect((await book(consultation, startAt, attemptId)).statusCode).toBe(201)
+
+  expectError(await book(introduction, startAt, attemptId), 409, 'ATTEMPT_MISMATCH')
+  expectError(await book(randomUUID(), startAt, attemptId), 409, 'ATTEMPT_MISMATCH')
+  expectError(await book(consultation, '2026-12-22T07:00:00.001Z', attemptId), 409, 'ATTEMPT_MISMATCH')
+  expectError(await book(consultation, laterStart, attemptId), 409, 'ATTEMPT_MISMATCH')
+
+  const upcoming = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
+  expect(upcoming.statusCode).toBe(200)
+  expect(upcoming.json()).toEqual([{
+    meetingTypeName: 'Консультация',
+    startAt,
+    endAt: '2026-12-22T07:30:00Z',
+  }])
+  expect((await book(consultation, laterStart)).statusCode).toBe(201)
 })
 
 test('allows only one of two concurrent overlapping bookings for different meeting types', async () => {
   const consultation = await createMeetingType('Консультация', 30)
-  const introduction = await createMeetingType('Знакомство', 30)
+  const introduction = await createMeetingType('Знакомство', 15)
 
   const responses = await Promise.all([
     book(consultation, '2026-12-22T07:00:00Z'),
-    book(introduction, '2026-12-22T07:15:00Z'),
+    book(introduction, '2026-12-22T07:20:00Z'),
   ])
   responses.sort((left, right) => left.statusCode - right.statusCode)
   expect(responses.map(({ statusCode }) => statusCode)).toEqual([201, 409])
@@ -148,33 +175,40 @@ test('allows only one of two concurrent overlapping bookings for different meeti
   expect(upcoming.json()).toEqual([{ meetingTypeName, startAt, endAt }])
 })
 
-test('availability and booking reject full, nested and partial overlap across meeting types but allow adjacent intervals', async () => {
+test('hides overlapping slots and rejects full, nested and partial overlaps across meeting types while allowing adjacent intervals', async () => {
   const consultation = await createMeetingType('Консультация', 30)
   const introduction = await createMeetingType('Знакомство', 30)
-  const followUp = await createMeetingType('Уточнение', 5)
-  const getAvailability = async () => {
-    const response = await app.inject({ method: 'GET', url: `/api/meeting-types/${introduction}/availability` })
+  const followUp = await createMeetingType('Уточнение', 15)
+  const getAvailableStarts = async (meetingTypeId: string) => {
+    const response = await app.inject({ method: 'GET', url: `/api/meeting-types/${meetingTypeId}/availability` })
     expect(response.statusCode).toBe(200)
     return response.json<Availability>().days[0].slots.map(({ startAt }) => startAt)
   }
   const occupied = '2026-12-22T07:00:00Z'
-  const partial = '2026-12-22T07:15:00Z'
-  const before = '2026-12-22T06:30:00Z'
+  const nested = '2026-12-22T07:05:00Z'
+  const partialBefore = '2026-12-22T06:50:00Z'
+  const partialAfter = '2026-12-22T07:20:00Z'
+  const before = '2026-12-22T06:45:00Z'
   const after = '2026-12-22T07:30:00Z'
 
-  expect(await getAvailability()).toEqual(expect.arrayContaining([before, occupied, partial, after]))
+  expect(await getAvailableStarts(introduction)).toContain(occupied)
+  expect(await getAvailableStarts(followUp)).toEqual(expect.arrayContaining([before, partialBefore, nested, partialAfter, after]))
   expect((await book(consultation, occupied)).statusCode).toBe(201)
-  const available = await getAvailability()
-  expect(available).not.toContain(occupied)
-  expect(available).not.toContain(partial)
+
+  expect(await getAvailableStarts(introduction)).not.toContain(occupied)
+  const available = await getAvailableStarts(followUp)
+  expect(available).not.toContain(nested)
+  expect(available).not.toContain(partialBefore)
+  expect(available).not.toContain(partialAfter)
   expect(available).toEqual(expect.arrayContaining([before, after]))
 
   expectError(await book(introduction, occupied), 409, 'SLOT_TAKEN')
-  expectError(await book(followUp, '2026-12-22T07:05:00Z'), 409, 'SLOT_TAKEN')
+  expectError(await book(followUp, nested), 409, 'SLOT_TAKEN')
+  expectError(await book(followUp, partialBefore), 409, 'SLOT_TAKEN')
   const attemptId = randomUUID()
-  expectError(await book(introduction, partial, attemptId), 409, 'SLOT_TAKEN')
+  expectError(await book(followUp, partialAfter, attemptId), 409, 'SLOT_TAKEN')
 
-  const adjacent = await Promise.all([book(introduction, before, attemptId), book(introduction, after)])
+  const adjacent = await Promise.all([book(followUp, before, attemptId), book(followUp, after)])
   expect(adjacent.map(({ statusCode }) => statusCode)).toEqual([201, 201])
 })
 

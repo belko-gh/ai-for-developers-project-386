@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { buildApp } from '../src/app.ts'
 
 test('GET /api/health returns the API health response', async () => {
-  const app = buildApp()
+  const app = buildApp({ now: () => Date.parse('2026-12-22T06:00:00Z') })
   try {
     const response = await app.inject({ method: 'GET', url: '/api/health' })
 

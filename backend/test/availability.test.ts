@@ -62,24 +62,32 @@ test('returns all 14 Moscow dates in order and advances the window at Moscow mid
   ])
 })
 
-test('offers strictly future UTC starts on the five-minute grid that fit the meeting duration', async () => {
+test.each([
+  { durationMinutes: 5, slotCount: 107 },
+  { durationMinutes: 30, slotCount: 102 },
+  { durationMinutes: 120, slotCount: 84 },
+])('offers strictly future UTC slots of $durationMinutes minutes on the five-minute grid', async ({ durationMinutes, slotCount }) => {
   now = Date.parse('2026-12-22T06:00:00Z')
-  const response = await getAvailability(await createMeetingType(30))
+  const response = await getAvailability(await createMeetingType(durationMinutes))
   expect(response.statusCode).toBe(200)
   const [today, tomorrow] = response.json<Availability>().days
+  const slotDuration = durationMinutes * 60_000
 
-  expect(today.slots[0]).toEqual({ startAt: '2026-12-22T06:05:00Z', endAt: '2026-12-22T06:35:00Z' })
-  expect(today.slots.at(-1)).toEqual({ startAt: '2026-12-22T14:30:00Z', endAt: '2026-12-22T15:00:00Z' })
-  expect(today.slots).toHaveLength(102)
+  expect(today.slots[0].startAt).toBe('2026-12-22T06:05:00Z')
+  expect(today.slots.at(-1)?.endAt).toBe('2026-12-22T15:00:00Z')
+  expect(today.slots).toHaveLength(slotCount)
   for (const [index, slot] of today.slots.entries()) {
     expect(slot.startAt).toMatch(/^2026-12-22T\d{2}:\d{2}:00Z$/)
     expect(slot.endAt).toMatch(/^2026-12-22T\d{2}:\d{2}:00Z$/)
-    expect(Date.parse(slot.endAt) - Date.parse(slot.startAt)).toBe(30 * 60_000)
+    expect(Date.parse(slot.endAt) - Date.parse(slot.startAt)).toBe(slotDuration)
     if (index > 0) {
       expect(Date.parse(slot.startAt) - Date.parse(today.slots[index - 1].startAt)).toBe(5 * 60_000)
     }
   }
-  expect(tomorrow.slots[0]).toEqual({ startAt: '2026-12-23T06:00:00Z', endAt: '2026-12-23T06:30:00Z' })
+  const firstSlotTomorrow = tomorrow.slots[0]
+  expect(firstSlotTomorrow.startAt).toBe('2026-12-23T06:00:00Z')
+  expect(firstSlotTomorrow.endAt).toMatch(/^2026-12-23T\d{2}:\d{2}:00Z$/)
+  expect(Date.parse(firstSlotTomorrow.endAt) - Date.parse(firstSlotTomorrow.startAt)).toBe(slotDuration)
 })
 
 test('distinguishes malformed UUIDv4 from unknown IDs and looks up IDs in either case', async () => {

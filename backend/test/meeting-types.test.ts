@@ -4,7 +4,7 @@ import { buildApp } from '../src/app.ts'
 let app: ReturnType<typeof buildApp>
 
 beforeEach(() => {
-  app = buildApp()
+  app = buildApp({ now: () => Date.parse('2026-12-22T06:00:00Z') })
 })
 
 afterEach(async () => {
