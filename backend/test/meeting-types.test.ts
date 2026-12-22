@@ -123,3 +123,26 @@ test.each([
     durationMinutes: 120,
   })
 })
+
+test('lists saved meeting types in creation order and disables caching', async () => {
+  const empty = await app.inject({ method: 'GET', url: '/api/meeting-types' })
+
+  expect(empty.statusCode).toBe(200)
+  expect(empty.headers['cache-control']).toBe('no-store')
+  expect(empty.json()).toEqual([])
+
+  const first = await createMeetingType({
+    name: 'Планирование',
+    durationMinutes: 30,
+    description: 'Обсудить план работы',
+  })
+  const second = await createMeetingType({ name: 'Консультация', durationMinutes: 15 })
+  expect(first.statusCode).toBe(201)
+  expect(second.statusCode).toBe(201)
+
+  const catalog = await app.inject({ method: 'GET', url: '/api/meeting-types' })
+
+  expect(catalog.statusCode).toBe(200)
+  expect(catalog.headers['cache-control']).toBe('no-store')
+  expect(catalog.json()).toEqual([first.json(), second.json()])
+})

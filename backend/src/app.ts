@@ -19,7 +19,23 @@ export function buildApp({ logger = false, serveFrontend = false } = {}) {
   const meetingTypesByName = new Map<string, MeetingType>()
   app.addHook('onRoute', (route) => {
     const { schema } = route
-    if (!schema || !('operationId' in schema) || schema.operationId !== 'createMeetingType') return
+    if (!schema || !('operationId' in schema)) return
+
+    if (schema.operationId === 'listMeetingTypes') {
+      route.onRequest = async (_request, reply) => {
+        reply.header('Cache-Control', 'no-store')
+      }
+      route.errorHandler = (error, request, reply) => {
+        request.log.error({ err: error }, 'Не удалось загрузить каталог типов встреч')
+        return reply.code(500).send({
+          code: 'INTERNAL_ERROR',
+          message: 'Не удалось загрузить каталог типов встреч.',
+        } satisfies ApiError)
+      }
+      return
+    }
+
+    if (schema.operationId !== 'createMeetingType') return
 
     // For this flat object, translate TypeSpec's OpenAPI 3.1 keyword to JSON Schema draft-07.
     const body = schema.body as {
@@ -96,6 +112,9 @@ export function buildApp({ logger = false, serveFrontend = false } = {}) {
       }
       meetingTypesByName.set(nameKey, meetingType)
       reply.code(201).send(meetingType)
+    },
+    listMeetingTypes(_request, reply) {
+      reply.code(200).send([...meetingTypesByName.values()])
     },
   }
 

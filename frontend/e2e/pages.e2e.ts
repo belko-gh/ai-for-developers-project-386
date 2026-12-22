@@ -34,14 +34,37 @@ for (const [label, pathname] of [
   })
 }
 
-test('гость видит заглушку записи по прямой ссылке и после обновления', async ({ page }) => {
+test('гость загружает каталог по прямой ссылке и после обновления', async ({ page }) => {
+  const initialCatalog = page.waitForResponse('**/api/meeting-types')
   const response = await page.goto('/booking')
-  const placeholder = page.getByText('Запись пока недоступна', { exact: true })
+  const heading = page.getByRole('heading', { name: 'Каталог типов встреч' })
 
   expect(response?.status()).toBe(200)
-  await expect(placeholder).toBeVisible()
+  expect((await initialCatalog).status()).toBe(200)
+  await expect(heading).toBeVisible()
+
+  const refreshedCatalog = page.waitForResponse('**/api/meeting-types')
   expect((await page.reload())?.status()).toBe(200)
-  await expect(placeholder).toBeVisible()
+  expect((await refreshedCatalog).status()).toBe(200)
+  await expect(heading).toBeVisible()
+})
+
+test('гость отличает сбой загрузки каталога от пустого результата и может повторить запрос', async ({ page }) => {
+  await page.route('**/api/meeting-types', (route) => route.fulfill({
+    status: 500,
+    json: { code: 'INTERNAL_ERROR', message: 'Не удалось загрузить каталог типов встреч.' },
+  }))
+  await page.goto('/booking')
+
+  const error = page.getByRole('alert')
+  const empty = page.getByText('Пока нет доступных типов встреч')
+  await expect(error).toHaveText('Не удалось загрузить каталог типов встреч')
+  await expect(empty).not.toBeVisible()
+
+  await page.unroute('**/api/meeting-types')
+  await page.getByRole('button', { name: 'Повторить' }).click()
+  await expect(error).not.toBeVisible()
+  await expect(empty.or(page.getByRole('article').first())).toBeVisible()
 })
 
 test('страницу владельца можно открыть напрямую и обновить', async ({ page }) => {
@@ -56,7 +79,7 @@ test('страницу владельца можно открыть напрям
   await expect(heading).toBeVisible()
 })
 
-test('публичные страницы загружаются без запросов к API', async ({ page }) => {
+test('главная загружается без запросов к API', async ({ page }) => {
   const apiRequests: string[] = []
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
@@ -65,9 +88,7 @@ test('публичные страницы загружаются без запр
     }
   })
 
-  for (const pathname of ['/', '/booking']) {
-    await page.goto(pathname, { waitUntil: 'networkidle' })
-  }
+  await page.goto('/', { waitUntil: 'networkidle' })
 
   expect(apiRequests).toEqual([])
 })
