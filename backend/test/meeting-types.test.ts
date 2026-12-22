@@ -56,6 +56,21 @@ test.each([
   })
 })
 
+test('returns one error for each invalid field in a single submission', async () => {
+  const response = await createMeetingType({ name: ' \t ', durationMinutes: 3, description: 'я'.repeat(501) })
+
+  expect(response.statusCode).toBe(400)
+  expect(response.json()).toMatchObject({
+    code: 'INVALID_REQUEST',
+    fieldErrors: expect.arrayContaining([
+      { field: 'name', message: expect.any(String) },
+      { field: 'durationMinutes', message: expect.any(String) },
+      { field: 'description', message: expect.any(String) },
+    ]),
+  })
+  expect(response.json().fieldErrors).toHaveLength(3)
+})
+
 test.each([
   ['name', { durationMinutes: 30 }],
   ['durationMinutes', { name: 'Консультация' }],

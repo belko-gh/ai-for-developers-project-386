@@ -1,30 +1,11 @@
 /// <reference lib="dom" />
 
 import { expect, test, type Page } from '@playwright/test'
-import type { AvailabilityDay } from '../src/api/generated/types.gen.ts'
+import { availability, meetingType } from './calendar-fixtures.ts'
 
-const meetingType = {
-  id: '4b8dc135-0a17-4f4f-8938-d6fae2ad86a5',
-  name: 'Консультация',
-  durationMinutes: 30,
+const slotsByDate = {
+  '2026-12-23': [{ startAt: '2026-12-23T06:00:00Z', endAt: '2026-12-23T06:30:00Z' }],
 }
-
-const initialDays: AvailabilityDay[] = [
-  { date: '2026-12-22', isWorkingDay: true, slots: [] },
-  { date: '2026-12-23', isWorkingDay: true, slots: [{ startAt: '2026-12-23T06:00:00Z', endAt: '2026-12-23T06:30:00Z' }] },
-  { date: '2026-12-24', isWorkingDay: true, slots: [] },
-  { date: '2026-12-25', isWorkingDay: true, slots: [] },
-  { date: '2026-12-26', isWorkingDay: false, slots: [] },
-  { date: '2026-12-27', isWorkingDay: false, slots: [] },
-  { date: '2026-12-28', isWorkingDay: true, slots: [] },
-  { date: '2026-12-29', isWorkingDay: true, slots: [] },
-  { date: '2026-12-30', isWorkingDay: true, slots: [] },
-  { date: '2026-12-31', isWorkingDay: true, slots: [] },
-  { date: '2027-01-01', isWorkingDay: true, slots: [] },
-  { date: '2027-01-02', isWorkingDay: false, slots: [] },
-  { date: '2027-01-03', isWorkingDay: false, slots: [] },
-  { date: '2027-01-04', isWorkingDay: true, slots: [] },
-]
 
 async function returnToTab(page: Page) {
   // Headless Chromium can keep all its pages visible, even when another page is opened.
@@ -41,11 +22,11 @@ test('календарь обновляется в полночь и при во
   await page.clock.pauseAt(new Date('2026-12-22T20:59:59Z'))
 
   let catalog = [meetingType]
-  let days = initialDays
+  let currentAvailability = availability('2026-12-22', slotsByDate)
   await page.route('**/api/meeting-types', (route) => route.fulfill({ json: catalog }))
   await page.route(`**/api/meeting-types/${meetingType.id}/availability`, (route) => (
     catalog.length > 0
-      ? route.fulfill({ json: { timeZone: 'Europe/Moscow', days } })
+      ? route.fulfill({ json: currentAvailability })
       : route.fulfill({ status: 404, json: { code: 'MEETING_TYPE_NOT_FOUND', message: 'Тип встречи не найден.' } })
   ))
 
@@ -57,14 +38,14 @@ test('календарь обновляется в полночь и при во
   await date.check()
   await slot.check()
 
-  days = [...initialDays.slice(1), { date: '2027-01-05', isWorkingDay: true, slots: [] }]
+  currentAvailability = availability('2026-12-23', slotsByDate)
   await page.clock.runFor(1000)
   await expect(page.getByRole('radio', { name: '5 января 2027 г.' })).toBeVisible()
   await expect(page.getByRole('radio', { name: '22 декабря 2026 г.' })).not.toBeVisible()
   await expect(date).toBeChecked()
   await expect(slot).toBeChecked()
 
-  days = days.map((day) => ({ ...day, slots: [] }))
+  currentAvailability = availability('2026-12-23', {})
   await returnToTab(page)
   await expect(page.getByText('На ближайшие 14 дней свободных слотов нет')).toBeVisible()
   await expect(date).toBeChecked()

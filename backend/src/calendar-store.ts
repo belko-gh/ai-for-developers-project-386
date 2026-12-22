@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { formatUtcInstant } from './calendar-time.ts'
+import type { BookingStart } from './booking-instant.ts'
+import { formatUtcInstant, type Interval } from './calendar-time.ts'
 import type { BookingConfirmation, MeetingType, UpcomingMeeting } from './generated/types.gen.ts'
 
-export type Interval = { startAt: number; endAt: number }
 type Meeting = Interval & { meetingTypeId: string }
 type SuccessfulAttempt = { meeting: Meeting; confirmation: BookingConfirmation }
+
+type AttemptMatch =
+  | { status: 'new' | 'mismatch' }
+  | { status: 'replay'; confirmation: BookingConfirmation }
 
 export function createCalendarStore() {
   const meetingTypes = new Map<string, MeetingType>()
@@ -35,8 +39,13 @@ export function createCalendarStore() {
     findMeetingType(id: string) {
       return meetingTypes.get(id)
     },
-    findSuccessfulAttempt(attemptId: string) {
-      return successfulAttempts.get(attemptId)
+    matchAttempt(attemptId: string, meetingTypeId: string, startAt: BookingStart): AttemptMatch {
+      const previous = successfulAttempts.get(attemptId)
+      if (!previous) return { status: 'new' }
+      if (previous.meeting.meetingTypeId !== meetingTypeId || previous.meeting.startAt !== startAt) {
+        return { status: 'mismatch' }
+      }
+      return { status: 'replay', confirmation: previous.confirmation }
     },
     listUpcomingMeetings(now: number): UpcomingMeeting[] {
       return [...successfulAttempts.values()]

@@ -108,6 +108,8 @@ export type UpcomingMeeting = {
 
 export type UtcInstant = string;
 
+export type UuidV4 = string;
+
 export type GetHealthData = {
     body?: never;
     path?: never;

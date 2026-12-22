@@ -1,15 +1,11 @@
 /// <reference lib="es2024.promise" />
 
 import { expect, test, type Page } from '@playwright/test'
-import type { ApiError, Availability, BookingConfirmation, MeetingType, Slot } from '../src/api/generated/types.gen.ts'
+import type { ApiError, BookingConfirmation } from '../src/api/generated/types.gen.ts'
+import { availability, meetingType } from './calendar-fixtures.ts'
 import { fixedNow } from './fixed-time.ts'
 
-const meetingType: MeetingType = {
-  id: '4b8dc135-0a17-4f4f-8938-d6fae2ad86a5',
-  name: 'Консультация',
-  durationMinutes: 30,
-}
-const otherType = { ...meetingType, id: '236c3068-ef01-42fe-a186-5f45d30778ad', name: 'Знакомство' }
+const otherMeetingType = { ...meetingType, id: '236c3068-ef01-42fe-a186-5f45d30778ad', name: 'Знакомство' }
 const catalogUrl = '**/api/meeting-types'
 const availabilityUrl = `**/api/meeting-types/${meetingType.id}/availability`
 const meetingsUrl = '**/api/meetings'
@@ -22,24 +18,6 @@ const unknownResultMessage = 'Не удалось проверить, созда
 const initialAvailability = availability('2026-12-22', { '2026-12-22': [selectedSlot] })
 
 test.beforeEach(({ page }) => page.clock.setFixedTime(fixedNow))
-
-function availability(firstDate: string, slotsByDate: Record<string, Slot[]>): Availability {
-  function dayAt(offset: number) {
-    const day = new Date(`${firstDate}T00:00:00Z`)
-    day.setUTCDate(day.getUTCDate() + offset)
-    const date = day.toISOString().slice(0, 10)
-    const weekday = day.getUTCDay()
-    return { date, isWorkingDay: weekday >= 1 && weekday <= 5, slots: slotsByDate[date] ?? [] }
-  }
-
-  return {
-    timeZone: 'Europe/Moscow',
-    days: [
-      dayAt(0), dayAt(1), dayAt(2), dayAt(3), dayAt(4), dayAt(5), dayAt(6),
-      dayAt(7), dayAt(8), dayAt(9), dayAt(10), dayAt(11), dayAt(12), dayAt(13),
-    ],
-  }
-}
 
 function apiError(status: number, code: ApiError['code']) {
   return { status, json: { code, message: 'Сообщение API' } satisfies ApiError }
@@ -137,16 +115,16 @@ for (const error of [
 }
 
 for (const missingDuring of ['подтверждении', 'обновлении слотов']) {
-  test(`если тип исчез при ${missingDuring}, гость видит обновлённый каталог`, async ({ page }) => {
-    let catalog = [meetingType, otherType]
-    const missingType = apiError(404, 'MEETING_TYPE_NOT_FOUND')
+  test(`если тип встречи стал недоступен при ${missingDuring}, гость видит обновлённый каталог`, async ({ page }) => {
+    let catalog = [meetingType, otherMeetingType]
+    const meetingTypeNotFound = apiError(404, 'MEETING_TYPE_NOT_FOUND')
     await page.route(catalogUrl, (route) => route.fulfill({ json: catalog }))
     await page.route(availabilityUrl, (route) => route.fulfill(
-      catalog.includes(meetingType) ? { json: initialAvailability } : missingType,
+      catalog.includes(meetingType) ? { json: initialAvailability } : meetingTypeNotFound,
     ))
     await page.route(meetingsUrl, (route) => {
-      catalog = [otherType]
-      return route.fulfill(missingDuring === 'подтверждении' ? missingType : apiError(400, 'INVALID_REQUEST'))
+      catalog = [otherMeetingType]
+      return route.fulfill(missingDuring === 'подтверждении' ? meetingTypeNotFound : apiError(400, 'INVALID_REQUEST'))
     })
 
     await openConfirmation(page)
@@ -155,7 +133,7 @@ for (const missingDuring of ['подтверждении', 'обновлении
     await expect(page.getByRole('heading', { name: 'Каталог типов встреч' })).toBeVisible()
     await expect(page.getByRole('alert')).toHaveText('Этот тип встречи больше недоступен')
     await expect(page.getByRole('article')).toHaveCount(1)
-    await expect(page.getByRole('heading', { name: otherType.name })).toBeVisible()
+    await expect(page.getByRole('heading', { name: otherMeetingType.name })).toBeVisible()
   })
 }
 
@@ -178,6 +156,8 @@ for (const failure of ['потери ответа', 'ошибки 500']) {
       : route.fulfill(apiError(500, 'INTERNAL_ERROR')), { times: 1 })
 
     await openConfirmation(page)
+    const backToTimeSelection = page.getByRole('button', { name: 'К выбору времени' })
+    await expect(backToTimeSelection).toBeEnabled()
     const firstRequest = page.waitForRequest(meetingsUrl)
     await page.getByRole('button', { name: 'Подтвердить бронирование' }).click()
     const firstBody = (await firstRequest).postDataJSON()
@@ -192,6 +172,7 @@ for (const failure of ['потери ответа', 'ошибки 500']) {
     await expect(page.getByText(meetingType.name, { exact: true })).toBeVisible()
     await expect(page.getByText(selectedDateLabel, { exact: true })).toBeVisible()
     await expect(page.getByText(selectedSlotLabel, { exact: true })).toBeVisible()
+    await expect(backToTimeSelection).toHaveCount(0)
 
     const retry = page.getByRole('button', { name: retryButtonLabel })
     const retryRequest = page.waitForRequest(meetingsUrl)
@@ -231,14 +212,14 @@ for (const { after, leave } of [
   })
 }
 
-test('запоздавший ответ после возврата к каталогу не прерывает выбор другого типа', async ({ page }) => {
-  let catalog = [meetingType, otherType]
+test('запоздавший ответ после возврата к каталогу не прерывает выбор другого типа встречи', async ({ page }) => {
+  let catalog = [meetingType, otherMeetingType]
   await page.route(catalogUrl, (route) => route.fulfill({ json: catalog }))
   await page.route('**/api/meeting-types/*/availability', (route) => route.fulfill({ json: initialAvailability }))
   const allowResponse = Promise.withResolvers<void>()
   await page.route(meetingsUrl, async (route) => {
     await allowResponse.promise
-    catalog = [otherType]
+    catalog = [otherMeetingType]
     await route.fulfill(apiError(404, 'MEETING_TYPE_NOT_FOUND'))
   })
 
@@ -247,9 +228,9 @@ test('запоздавший ответ после возврата к ката�
   try {
     await page.getByRole('button', { name: 'Подтвердить бронирование' }).click()
     await page.getByRole('button', { name: 'К каталогу' }).click()
-    await page.getByRole('article').filter({ has: page.getByRole('heading', { name: otherType.name }) })
+    await page.getByRole('article').filter({ has: page.getByRole('heading', { name: otherMeetingType.name }) })
       .getByRole('button', { name: 'Выбрать' }).click()
-    await expect(page.getByRole('heading', { name: otherType.name })).toBeVisible()
+    await expect(page.getByRole('heading', { name: otherMeetingType.name })).toBeVisible()
   } finally {
     allowResponse.resolve()
   }

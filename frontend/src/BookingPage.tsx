@@ -1,50 +1,27 @@
 import { Alert, Anchor, Button, Card, Container, Stack, Text, Title } from '@mantine/core'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { listMeetingTypes, type MeetingType } from './api/generated'
-import MeetingTypeCalendar from './MeetingTypeCalendar.tsx'
-
-type Catalog =
-  | { status: 'loading' | 'failed' }
-  | { status: 'loaded'; meetingTypes: MeetingType[] }
+import MeetingTypeCalendar, { type CatalogReturnReason } from './MeetingTypeCalendar.tsx'
+import { useLoadedData } from './useLoadedData.ts'
 
 export default function BookingPage() {
-  const [catalog, setCatalog] = useState<Catalog>({ status: 'loading' })
+  const { state: catalog, reload: reloadCatalog } = useLoadedData(listMeetingTypes)
   const [meetingType, setMeetingType] = useState<MeetingType>()
   const [meetingTypeMissing, setMeetingTypeMissing] = useState(false)
 
-  const returnToCatalog = useCallback((missing: boolean) => {
+  const returnToCatalog = useCallback((reason: CatalogReturnReason) => {
+    const missing = reason === 'meeting-type-unavailable'
     setMeetingType(undefined)
     setMeetingTypeMissing(missing)
-    if (missing) setCatalog({ status: 'loading' })
-  }, [])
-
-  useEffect(() => {
-    if (catalog.status !== 'loading') return
-
-    const controller = new AbortController()
-    const { signal } = controller
-
-    async function loadCatalog() {
-      try {
-        const { data } = await listMeetingTypes({ signal })
-        if (!signal.aborted) {
-          setCatalog(data ? { status: 'loaded', meetingTypes: data } : { status: 'failed' })
-        }
-      } catch {
-        if (!signal.aborted) setCatalog({ status: 'failed' })
-      }
-    }
-
-    void loadCatalog()
-    return () => controller.abort()
-  }, [catalog.status])
+    if (missing) reloadCatalog()
+  }, [reloadCatalog])
 
   if (meetingType) {
     return (
       <Container component="main" size="xs" py="xl">
         <Stack>
           <Anchor href="/">На главную</Anchor>
-          <MeetingTypeCalendar meetingType={meetingType} onReturn={returnToCatalog} />
+          <MeetingTypeCalendar meetingType={meetingType} onReturnToCatalog={returnToCatalog} />
         </Stack>
       </Container>
     )
@@ -60,13 +37,13 @@ export default function BookingPage() {
         {catalog.status === 'failed' && (
           <Stack gap="xs" align="start">
             <Alert color="red" role="alert">Не удалось загрузить каталог типов встреч</Alert>
-            <Button onClick={() => setCatalog({ status: 'loading' })}>Повторить</Button>
+            <Button onClick={reloadCatalog}>Повторить</Button>
           </Stack>
         )}
-        {catalog.status === 'loaded' && catalog.meetingTypes.length === 0 && (
+        {catalog.status === 'loaded' && catalog.data.length === 0 && (
           <Text role="status">Пока нет доступных типов встреч</Text>
         )}
-        {catalog.status === 'loaded' && catalog.meetingTypes.map((meetingType) => (
+        {catalog.status === 'loaded' && catalog.data.map((meetingType) => (
           <Card key={meetingType.id} component="article" withBorder style={{ overflowWrap: 'anywhere' }}>
             <Stack gap="xs">
               <Title order={2}>{meetingType.name}</Title>

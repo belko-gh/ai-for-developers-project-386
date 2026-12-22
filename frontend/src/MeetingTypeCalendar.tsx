@@ -2,20 +2,15 @@ import { Alert, Button, Fieldset, Radio, ScrollArea, SimpleGrid, Stack, Text, Ti
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createMeeting,
-  getAvailability,
-  type Availability,
   type BookingConfirmation,
   type ErrorCode,
   type MeetingType,
   type Slot,
 } from './api/generated'
-import { formatCalendarDate, formatMoscowDate, formatMoscowInterval, millisecondsUntilMoscowMidnight } from './moscow-time.ts'
+import { formatCalendarDate, formatMoscowDate, formatMoscowInterval } from './moscow-time.ts'
+import { useAvailability } from './useAvailability.ts'
 
-type Calendar =
-  | { status: 'loading' | 'failed' }
-  | { status: 'loaded'; availability: Availability }
-
-type Selection = { date?: string; startAt?: string }
+export type CatalogReturnReason = 'back' | 'meeting-type-unavailable'
 
 type Booking =
   | { status: 'ready' | 'pending' | 'unknown' | 'retrying'; slot: Slot; attemptId: string }
@@ -36,75 +31,26 @@ function getSelectionErrorMessage(code: ErrorCode | undefined) {
   }
 }
 
-export default function MeetingTypeCalendar({ meetingType, onReturn }: {
+export default function MeetingTypeCalendar({ meetingType, onReturnToCatalog }: {
   meetingType: MeetingType
-  onReturn: (missing: boolean) => void
+  onReturnToCatalog: (reason: CatalogReturnReason) => void
 }) {
-  const [calendar, setCalendar] = useState<Calendar>({ status: 'loading' })
-  const [selection, setSelection] = useState<Selection>({})
-  const [version, setVersion] = useState(0)
   const [booking, setBooking] = useState<Booking>()
   const [selectionError, setSelectionError] = useState<string>()
   const bookingRequest = useRef<AbortController | null>(null)
-  const showingCalendar = booking === undefined
+  const onMeetingTypeUnavailable = useCallback(() => {
+    onReturnToCatalog('meeting-type-unavailable')
+  }, [onReturnToCatalog])
+  const { status, days, selectedDay, selectedSlot, selection, setSelection, refresh } = useAvailability({
+    meetingTypeId: meetingType.id,
+    enabled: booking === undefined,
+    onMeetingTypeUnavailable,
+  })
 
   useEffect(() => () => bookingRequest.current?.abort(), [])
 
-  const refresh = useCallback(() => {
-    setCalendar({ status: 'loading' })
-    setVersion((previous) => previous + 1)
-  }, [])
-
-  useEffect(() => {
-    if (!showingCalendar) return
-
-    const controller = new AbortController()
-    const { signal } = controller
-    const timer = window.setTimeout(refresh, millisecondsUntilMoscowMidnight(Date.now()))
-
-    function onVisibilityChange() {
-      if (document.visibilityState === 'visible') refresh()
-    }
-
-    async function loadAvailability() {
-      try {
-        const { data, error } = await getAvailability({ path: { meetingTypeId: meetingType.id }, signal })
-        if (signal.aborted) return
-        if (error?.code === 'MEETING_TYPE_NOT_FOUND') {
-          onReturn(true)
-          return
-        }
-        if (!data) {
-          setCalendar({ status: 'failed' })
-          return
-        }
-
-        setCalendar({ status: 'loaded', availability: data })
-        setSelection((previous) => {
-          const day = data.days.find(({ date }) => date === previous.date)
-          if (!day) return {}
-          return day.slots.some(({ startAt }) => startAt === previous.startAt) ? previous : { date: day.date }
-        })
-      } catch {
-        if (!signal.aborted) setCalendar({ status: 'failed' })
-      }
-    }
-
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    void loadAvailability()
-    return () => {
-      controller.abort()
-      window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-    }
-  }, [meetingType.id, onReturn, refresh, showingCalendar, version])
-
-  const days = calendar.status === 'loaded' ? calendar.availability.days : undefined
-  const selectedDay = days?.find(({ date }) => date === selection.date)
-  const selectedSlot = selectedDay?.slots.find(({ startAt }) => startAt === selection.startAt)
-
   async function confirmBooking() {
-    if (!booking || (booking.status !== 'ready' && booking.status !== 'unknown')) return
+    if (bookingRequest.current || !booking || (booking.status !== 'ready' && booking.status !== 'unknown')) return
 
     const controller = new AbortController()
     const { signal } = controller
@@ -121,7 +67,7 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
         return
       }
       if (error?.code === 'MEETING_TYPE_NOT_FOUND') {
-        onReturn(true)
+        onMeetingTypeUnavailable()
         return
       }
       const message = getSelectionErrorMessage(error?.code)
@@ -159,15 +105,17 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
             <Button loading={pending} onClick={confirmBooking}>
               {retry ? 'Повторить подтверждение' : 'Подтвердить бронирование'}
             </Button>
-            <Button variant="default" disabled={pending} onClick={() => {
-              setBooking(undefined)
-              refresh()
-            }}>
-              К выбору времени
-            </Button>
+            {!retry && (
+              <Button variant="default" disabled={pending} onClick={() => {
+                setBooking(undefined)
+                refresh()
+              }}>
+                К выбору времени
+              </Button>
+            )}
           </>
         )}
-        <Button variant="default" onClick={() => onReturn(false)}>К каталогу</Button>
+        <Button variant="default" onClick={() => onReturnToCatalog('back')}>К каталогу</Button>
       </>
     )
   }
@@ -175,11 +123,11 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
   return (
     <>
       <Title>{meetingType.name}</Title>
-      <Button variant="default" onClick={() => onReturn(false)}>К каталогу</Button>
+      <Button variant="default" onClick={() => onReturnToCatalog('back')}>К каталогу</Button>
       <Text>Время московское</Text>
       {selectionError && <Alert color="red" role="alert">{selectionError}</Alert>}
-      {calendar.status === 'loading' && <Text role="status">Загружаем свободные слоты…</Text>}
-      {calendar.status === 'failed' && (
+      {status === 'loading' && <Text role="status">Загружаем свободные слоты…</Text>}
+      {status === 'failed' && (
         <Stack gap="xs" align="start">
           <Alert color="red" role="alert">Не удалось загрузить свободные слоты</Alert>
           <Button onClick={refresh}>Повторить</Button>
@@ -188,7 +136,7 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
       {days && (
         <>
           {days.every(({ slots }) => slots.length === 0) && (
-            <Text role="status">На ближайшие 14 дней свободных слотов нет</Text>
+            <Text role="status">На ближайшие {days.length} дней свободных слотов нет</Text>
           )}
           <Fieldset legend="Дата">
             <SimpleGrid cols={2}>

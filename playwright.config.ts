@@ -14,7 +14,7 @@ export default defineConfig({
   webServer: [
     { command: 'vite frontend', url: viteUrl },
     {
-      command: 'node backend/test/serve-e2e.mjs',
+      command: 'node frontend/e2e/serve-e2e.mjs',
       url: fastifyUrl,
       timeout: 60_000,
     },

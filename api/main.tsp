@@ -18,7 +18,9 @@ op getHealth(): Health;
 
 @format("uuid")
 @pattern("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
-scalar MeetingTypeId extends string;
+scalar UuidV4 extends string;
+
+scalar MeetingTypeId extends UuidV4;
 
 @minValue(5)
 @maxValue(120)
@@ -132,11 +134,9 @@ op getAvailability(@path meetingTypeId: MeetingTypeId):
   | ApiErrorResponse<404>
   | ApiErrorResponse<500>;
 
-@format("uuid")
-@pattern("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
-scalar AttemptId extends string;
+scalar AttemptId extends UuidV4;
 
-@pattern("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$")
+@pattern("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[Tt]([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]{1,3})?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$")
 @format("date-time")
 scalar BookingInstant extends string;
 
