@@ -1,0 +1,125 @@
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { buildApp } from '../src/app.ts'
+
+let app: ReturnType<typeof buildApp>
+
+beforeEach(() => {
+  app = buildApp()
+})
+
+afterEach(async () => {
+  await app.close()
+})
+
+function createMeetingType(payload: object | string) {
+  return app.inject({ method: 'POST', url: '/api/meeting-types', payload })
+}
+
+test('creates a meeting type with a server-generated UUID and a trimmed name', async () => {
+  const response = await createMeetingType({
+    name: ' \tКонсультация\n',
+    durationMinutes: 5,
+    description: '  Вводный звонок\n',
+  })
+
+  expect(response.statusCode).toBe(201)
+  expect(response.json()).toEqual({
+    id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+    name: 'Консультация',
+    durationMinutes: 5,
+    description: '  Вводный звонок\n',
+  })
+})
+
+test.each([
+  ['whitespace-only name', { name: ' \t ' }, 'name'],
+  ['overlong name', { name: 'я'.repeat(101) }, 'name'],
+  ['non-string name', { name: 123 }, 'name'],
+  ['null name', { name: null }, 'name'],
+  ['duration as a numeric string', { durationMinutes: '30' }, 'durationMinutes'],
+  ['non-integer duration', { durationMinutes: 5.5 }, 'durationMinutes'],
+  ['duration below 5', { durationMinutes: 0 }, 'durationMinutes'],
+  ['duration above 120', { durationMinutes: 125 }, 'durationMinutes'],
+  ['duration not divisible by 5', { durationMinutes: 31 }, 'durationMinutes'],
+  ['null duration', { durationMinutes: null }, 'durationMinutes'],
+  ['overlong description', { description: 'я'.repeat(501) }, 'description'],
+  ['non-string description', { description: false }, 'description'],
+  ['null description', { description: null }, 'description'],
+  ['extra field', { extra: 'unexpected' }, 'extra'],
+])('rejects %s with a field error', async (_label, fields, field) => {
+  const response = await createMeetingType({ name: 'Консультация', durationMinutes: 30, ...fields })
+
+  expect(response.statusCode).toBe(400)
+  expect(response.json()).toMatchObject({
+    code: 'INVALID_REQUEST',
+    fieldErrors: [{ field, message: expect.any(String) }],
+  })
+})
+
+test.each([
+  ['name', { durationMinutes: 30 }],
+  ['durationMinutes', { name: 'Консультация' }],
+] as const)('rejects a request without the required field %s', async (field, payload) => {
+  const response = await createMeetingType(payload)
+
+  expect(response.statusCode).toBe(400)
+  expect(response.json()).toMatchObject({
+    code: 'INVALID_REQUEST',
+    fieldErrors: [{ field, message: expect.any(String) }],
+  })
+})
+
+test.each(['{', 'null', '[]', ''])('rejects the invalid request body %j', async (payload) => {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/api/meeting-types',
+    headers: { 'content-type': 'application/json' },
+    payload,
+  })
+
+  expect(response.statusCode).toBe(400)
+  expect(response.json()).toMatchObject({ code: 'INVALID_REQUEST', message: expect.any(String) })
+})
+
+test.each(['text/plain', 'application/xml', undefined])('rejects Content-Type %s', async (contentType) => {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/api/meeting-types',
+    headers: contentType ? { 'content-type': contentType } : {},
+    payload: '{"name":"Консультация","durationMinutes":30}',
+  })
+
+  expect(response.statusCode).toBe(415)
+  expect(response.json()).toMatchObject({ code: 'UNSUPPORTED_MEDIA_TYPE', message: expect.any(String) })
+})
+
+test('rejects a name already saved in the same calendar after trimming and ignoring case', async () => {
+  const first = await createMeetingType({ name: 'Консультация', durationMinutes: 30 })
+  expect(first.statusCode).toBe(201)
+
+  const duplicate = await createMeetingType({ name: ' консультация ', durationMinutes: 45 })
+
+  expect(duplicate.statusCode).toBe(409)
+  expect(duplicate.json()).toMatchObject({
+    code: 'MEETING_TYPE_NAME_TAKEN',
+    fieldErrors: [{ field: 'name', message: expect.any(String) }],
+  })
+})
+
+test.each([
+  ['omitted', {}],
+  ['blank', { description: ' \t \n' }],
+])('excludes the %s description at the 120-minute limit', async (_label, optionalFields) => {
+  const response = await createMeetingType({
+    name: 'Планирование',
+    durationMinutes: 120,
+    ...optionalFields,
+  })
+
+  expect(response.statusCode).toBe(201)
+  expect(response.json()).toEqual({
+    id: expect.any(String),
+    name: 'Планирование',
+    durationMinutes: 120,
+  })
+})

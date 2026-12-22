@@ -4,9 +4,45 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type ApiError = {
+    code: ErrorCode;
+    message: string;
+    fieldErrors?: Array<FieldError>;
+};
+
+export type CreateMeetingTypeRequest = {
+    /**
+     * От 1 до 100 символов после обрезки пробельных символов по краям.
+     */
+    name: string;
+    durationMinutes: MeetingDuration;
+    description?: string;
+};
+
+export type ErrorCode = 'INVALID_REQUEST' | 'UNSUPPORTED_MEDIA_TYPE' | 'MEETING_TYPE_NAME_TAKEN' | 'INTERNAL_ERROR';
+
+export type FieldError = {
+    field: string;
+    message: string;
+};
+
 export type Health = {
     status: 'ok';
 };
+
+/**
+ * Длительность в минутах, кратная 5.
+ */
+export type MeetingDuration = number;
+
+export type MeetingType = {
+    id: MeetingTypeId;
+    name: string;
+    durationMinutes: MeetingDuration;
+    description?: string;
+};
+
+export type MeetingTypeId = string;
 
 export type GetHealthData = {
     body?: never;
@@ -23,3 +59,40 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type CreateMeetingTypeData = {
+    body: CreateMeetingTypeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/meeting-types';
+};
+
+export type CreateMeetingTypeErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ApiError;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ApiError;
+    /**
+     * Client error
+     */
+    415: ApiError;
+    /**
+     * Server error
+     */
+    500: ApiError;
+};
+
+export type CreateMeetingTypeError = CreateMeetingTypeErrors[keyof CreateMeetingTypeErrors];
+
+export type CreateMeetingTypeResponses = {
+    /**
+     * The request has succeeded and a new resource has been created as a result.
+     */
+    201: MeetingType;
+};
+
+export type CreateMeetingTypeResponse = CreateMeetingTypeResponses[keyof CreateMeetingTypeResponses];

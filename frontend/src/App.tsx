@@ -1,6 +1,11 @@
 import { Anchor, Button, Container, Stack, Text, Title } from '@mantine/core'
+import OwnerPage from './OwnerPage.tsx'
 
 export default function App({ pathname }: { pathname: string }) {
+  if (pathname === '/owner') {
+    return <OwnerPage />
+  }
+
   return (
     <Container
       component="main"
@@ -20,7 +25,8 @@ export default function App({ pathname }: { pathname: string }) {
         ) : (
           <>
             <Text>Сервис для записи на звонок с владельцем календаря</Text>
-            <Button component="a" href="/booking">Перейти к записи</Button>
+            <Button component="a" href="/booking">Записаться на звонок</Button>
+            <Anchor href="/owner">Управление календарём</Anchor>
           </>
         )}
       </Stack>

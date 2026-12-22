@@ -15,8 +15,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /api/meeting-types:
+    post:
+      operationId: createMeetingType
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingType'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '415':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMeetingTypeRequest'
 components:
   schemas:
+    ApiError:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+        fieldErrors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    CreateMeetingTypeRequest:
+      type: object
+      required:
+        - name
+        - durationMinutes
+      properties:
+        name:
+          type: string
+          description: От 1 до 100 символов после обрезки пробельных символов по краям.
+        durationMinutes:
+          $ref: '#/components/schemas/MeetingDuration'
+        description:
+          type: string
+          maxLength: 500
+      unevaluatedProperties:
+        not: {}
+    ErrorCode:
+      type: string
+      enum:
+        - INVALID_REQUEST
+        - UNSUPPORTED_MEDIA_TYPE
+        - MEETING_TYPE_NAME_TAKEN
+        - INTERNAL_ERROR
+    FieldError:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+        message:
+          type: string
     Health:
       type: object
       required:
@@ -26,3 +114,30 @@ components:
           type: string
           enum:
             - ok
+    MeetingDuration:
+      type: integer
+      minimum: 5
+      maximum: 120
+      description: Длительность в минутах, кратная 5.
+    MeetingType:
+      type: object
+      required:
+        - id
+        - name
+        - durationMinutes
+      properties:
+        id:
+          $ref: '#/components/schemas/MeetingTypeId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        durationMinutes:
+          $ref: '#/components/schemas/MeetingDuration'
+        description:
+          type: string
+          maxLength: 500
+    MeetingTypeId:
+      type: string
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      format: uuid

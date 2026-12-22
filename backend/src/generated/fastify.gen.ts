@@ -2,10 +2,14 @@
 
 import type { RouteHandler } from 'fastify';
 
-import type { GetHealthResponses } from './types.gen.ts';
+import type { CreateMeetingTypeData, CreateMeetingTypeErrors, CreateMeetingTypeResponses, GetHealthResponses } from './types.gen.ts';
 
 export type RouteHandlers = {
     getHealth: RouteHandler<{
         Reply: GetHealthResponses;
+    }>;
+    createMeetingType: RouteHandler<{
+        Body: CreateMeetingTypeData['body'];
+        Reply: CreateMeetingTypeErrors & CreateMeetingTypeResponses;
     }>;
 };
