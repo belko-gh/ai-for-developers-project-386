@@ -10,6 +10,8 @@ export type ApiError = {
     fieldErrors?: Array<FieldError>;
 };
 
+export type AttemptId = string;
+
 export type Availability = {
     timeZone: 'Europe/Moscow';
     /**
@@ -42,7 +44,22 @@ export type AvailabilityDay = {
     slots: Array<Slot>;
 };
 
+export type BookingConfirmation = {
+    meetingTypeId: MeetingTypeId;
+    meetingTypeName: string;
+    startAt: UtcInstant;
+    endAt: UtcInstant;
+};
+
+export type BookingInstant = string;
+
 export type CalendarDate = string;
+
+export type CreateMeetingRequest = {
+    meetingTypeId: MeetingTypeId;
+    startAt: BookingInstant;
+    attemptId: AttemptId;
+};
 
 export type CreateMeetingTypeRequest = {
     /**
@@ -53,7 +70,7 @@ export type CreateMeetingTypeRequest = {
     description?: string;
 };
 
-export type ErrorCode = 'INVALID_REQUEST' | 'UNSUPPORTED_MEDIA_TYPE' | 'MEETING_TYPE_NAME_TAKEN' | 'MEETING_TYPE_NOT_FOUND' | 'INTERNAL_ERROR';
+export type ErrorCode = 'INVALID_REQUEST' | 'UNSUPPORTED_MEDIA_TYPE' | 'MEETING_TYPE_NAME_TAKEN' | 'MEETING_TYPE_NOT_FOUND' | 'ATTEMPT_MISMATCH' | 'SLOT_UNAVAILABLE' | 'SLOT_TAKEN' | 'INTERNAL_ERROR';
 
 export type FieldError = {
     field: string;
@@ -197,3 +214,48 @@ export type GetAvailabilityResponses = {
 };
 
 export type GetAvailabilityResponse = GetAvailabilityResponses[keyof GetAvailabilityResponses];
+
+export type CreateMeetingData = {
+    body: CreateMeetingRequest;
+    path?: never;
+    query?: never;
+    url: '/api/meetings';
+};
+
+export type CreateMeetingErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ApiError;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ApiError;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ApiError;
+    /**
+     * Client error
+     */
+    415: ApiError;
+    /**
+     * Client error
+     */
+    422: ApiError;
+    /**
+     * Server error
+     */
+    500: ApiError;
+};
+
+export type CreateMeetingError = CreateMeetingErrors[keyof CreateMeetingErrors];
+
+export type CreateMeetingResponses = {
+    /**
+     * The request has succeeded and a new resource has been created as a result.
+     */
+    201: BookingConfirmation;
+};
+
+export type CreateMeetingResponse = CreateMeetingResponses[keyof CreateMeetingResponses];

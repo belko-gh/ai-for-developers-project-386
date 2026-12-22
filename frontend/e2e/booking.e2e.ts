@@ -4,7 +4,7 @@ import { fixedNow } from './fixed-time.ts'
 test.use({ timezoneId: 'America/Los_Angeles' })
 test.describe.configure({ retries: 0 })
 
-test('гость выбирает тип встречи, дату и свободный слот по Москве', async ({ page }) => {
+test('гость бронирует встречу и видит подтверждение по Москве', async ({ page }) => {
   await page.clock.setFixedTime(fixedNow)
 
   await page.goto('/')
@@ -49,10 +49,33 @@ test('гость выбирает тип встречи, дату и свобо�
   await slot.check()
   await expect(slot).toBeChecked()
 
+  await page.getByRole('button', { name: 'Перейти к подтверждению' }).click()
+  await expect(page).toHaveURL('/booking')
+  await expect(page.getByRole('heading', { name: 'Подтверждение бронирования' })).toBeVisible()
+  await expect(page.getByText('Консультация', { exact: true })).toBeVisible()
+  await expect(page.getByText('22 декабря 2026 г.', { exact: true })).toBeVisible()
+  await expect(page.getByText('10:00–10:30', { exact: true })).toBeVisible()
+
+  const request = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/meetings' && request.method() === 'POST')
+  await page.getByRole('button', { name: 'Подтвердить бронирование' }).click()
+  const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  expect((await request).postDataJSON()).toEqual({
+    meetingTypeId: expect.stringMatching(uuidV4),
+    startAt: '2026-12-22T07:00:00Z',
+    attemptId: expect.stringMatching(uuidV4),
+  })
+  await expect(page.getByRole('heading', { name: 'Встреча забронирована' })).toBeVisible()
+  await expect(page).toHaveURL('/booking')
+  await expect(page.getByText('Консультация', { exact: true })).toBeVisible()
+  await expect(page.getByText('22 декабря 2026 г.', { exact: true })).toBeVisible()
+  await expect(page.getByText('10:00–10:30', { exact: true })).toBeVisible()
+  await expect(page.getByText('Время московское')).toBeVisible()
+
   await page.getByRole('button', { name: 'К каталогу' }).click()
   await expect(card).toBeVisible()
   await card.getByRole('button', { name: 'Выбрать' }).click()
-  await expect(dates).toBeVisible()
+  await dates.getByRole('radio', { name: '22 декабря 2026 г.' }).check()
+  await expect(slot).toHaveCount(0)
   await page.reload()
   await expect(card).toBeVisible()
   await expect(dates).not.toBeVisible()

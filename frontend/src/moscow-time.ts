@@ -4,6 +4,10 @@ const calendarDateFormat = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'long',
   timeZone: 'UTC',
 })
+const moscowDateFormat = new Intl.DateTimeFormat('ru-RU', {
+  dateStyle: 'long',
+  timeZone,
+})
 const moscowTimeFormat = new Intl.DateTimeFormat('ru-RU', {
   timeZone,
   hour: '2-digit',
@@ -20,6 +24,10 @@ const moscowClock = new Intl.DateTimeFormat('en-GB', {
 
 export function formatCalendarDate(date: string) {
   return calendarDateFormat.format(Date.parse(`${date}T00:00:00Z`))
+}
+
+export function formatMoscowDate(instant: string) {
+  return moscowDateFormat.format(Date.parse(instant))
 }
 
 export function formatMoscowInterval(startAt: string, endAt: string) {

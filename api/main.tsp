@@ -50,6 +50,9 @@ enum ErrorCode {
   UNSUPPORTED_MEDIA_TYPE,
   MEETING_TYPE_NAME_TAKEN,
   MEETING_TYPE_NOT_FOUND,
+  ATTEMPT_MISMATCH,
+  SLOT_UNAVAILABLE,
+  SLOT_TAKEN,
   INTERNAL_ERROR,
 }
 
@@ -127,4 +130,38 @@ op getAvailability(@path meetingTypeId: MeetingTypeId):
   }
   | ApiErrorResponse<400>
   | ApiErrorResponse<404>
+  | ApiErrorResponse<500>;
+
+@format("uuid")
+@pattern("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
+scalar AttemptId extends string;
+
+@pattern("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$")
+@format("date-time")
+scalar BookingInstant extends string;
+
+model CreateMeetingRequest {
+  ...Record<never>;
+  meetingTypeId: MeetingTypeId;
+  startAt: BookingInstant;
+  attemptId: AttemptId;
+}
+
+model BookingConfirmation {
+  meetingTypeId: MeetingTypeId;
+  meetingTypeName: string;
+  startAt: UtcInstant;
+  endAt: UtcInstant;
+}
+
+@post
+@route("/api/meetings")
+@operationId("createMeeting")
+op createMeeting(@body body: CreateMeetingRequest):
+  { @statusCode status: 201; @body body: BookingConfirmation; }
+  | ApiErrorResponse<400>
+  | ApiErrorResponse<404>
+  | ApiErrorResponse<409>
+  | ApiErrorResponse<415>
+  | ApiErrorResponse<422>
   | ApiErrorResponse<500>;

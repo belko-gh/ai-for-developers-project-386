@@ -1,13 +1,17 @@
 import { Alert, Button, Fieldset, Radio, ScrollArea, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { useCallback, useEffect, useState } from 'react'
-import { getAvailability, type Availability, type MeetingType } from './api/generated'
-import { formatCalendarDate, formatMoscowInterval, millisecondsUntilMoscowMidnight } from './moscow-time.ts'
+import { createMeeting, getAvailability, type Availability, type BookingConfirmation, type MeetingType, type Slot } from './api/generated'
+import { formatCalendarDate, formatMoscowDate, formatMoscowInterval, millisecondsUntilMoscowMidnight } from './moscow-time.ts'
 
 type Calendar =
   | { status: 'loading' | 'failed' }
   | { status: 'loaded'; availability: Availability }
 
 type Selection = { date?: string; startAt?: string }
+
+type Booking =
+  | { status: 'ready' | 'pending' | 'failed'; slot: Slot; attemptId: string }
+  | { status: 'confirmed'; confirmation: BookingConfirmation }
 
 export default function MeetingTypeCalendar({ meetingType, onReturn }: {
   meetingType: MeetingType
@@ -16,6 +20,8 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
   const [calendar, setCalendar] = useState<Calendar>({ status: 'loading' })
   const [selection, setSelection] = useState<Selection>({})
   const [version, setVersion] = useState(0)
+  const [booking, setBooking] = useState<Booking>()
+  const showingCalendar = booking === undefined
 
   const refresh = useCallback(() => {
     setCalendar({ status: 'loading' })
@@ -23,6 +29,8 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
   }, [])
 
   useEffect(() => {
+    if (!showingCalendar) return
+
     const controller = new AbortController()
     const { signal } = controller
     const timer = window.setTimeout(refresh, millisecondsUntilMoscowMidnight(Date.now()))
@@ -62,10 +70,59 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [meetingType.id, onReturn, refresh, version])
+  }, [meetingType.id, onReturn, refresh, showingCalendar, version])
 
   const days = calendar.status === 'loaded' ? calendar.availability.days : undefined
   const selectedDay = days?.find(({ date }) => date === selection.date)
+  const selectedSlot = selectedDay?.slots.find(({ startAt }) => startAt === selection.startAt)
+
+  async function confirmBooking() {
+    if (!booking || booking.status === 'pending' || booking.status === 'confirmed') return
+
+    setBooking({ ...booking, status: 'pending' })
+    try {
+      const { data, response } = await createMeeting({
+        body: { meetingTypeId: meetingType.id, startAt: booking.slot.startAt, attemptId: booking.attemptId },
+      })
+      if (response?.status === 201 && data) {
+        setBooking({ status: 'confirmed', confirmation: data })
+        return
+      }
+    } catch {
+      setBooking({ ...booking, status: 'failed' })
+      return
+    }
+    setBooking({ ...booking, status: 'failed' })
+  }
+
+  if (booking) {
+    const confirmed = booking.status === 'confirmed'
+    const { startAt, endAt } = confirmed ? booking.confirmation : booking.slot
+    const pending = booking.status === 'pending'
+
+    return (
+      <>
+        <Title>{confirmed ? 'Встреча забронирована' : 'Подтверждение бронирования'}</Title>
+        <Text fw={600}>{confirmed ? booking.confirmation.meetingTypeName : meetingType.name}</Text>
+        <Text>{formatMoscowDate(startAt)}</Text>
+        <Text>{formatMoscowInterval(startAt, endAt)}</Text>
+        <Text>Время московское</Text>
+        {!confirmed && (
+          <>
+            {booking.status === 'failed' && <Alert color="red" role="alert">Не удалось подтвердить бронирование</Alert>}
+            <Button loading={pending} onClick={confirmBooking}>Подтвердить бронирование</Button>
+            <Button variant="default" disabled={pending} onClick={() => {
+              setBooking(undefined)
+              refresh()
+            }}>
+              К выбору времени
+            </Button>
+          </>
+        )}
+        <Button variant="default" onClick={() => onReturn(false)}>К каталогу</Button>
+      </>
+    )
+  }
 
   return (
     <>
@@ -116,6 +173,11 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
             </SimpleGrid>
           </ScrollArea.Autosize>
         </Fieldset>
+      )}
+      {selectedSlot && (
+        <Button onClick={() => setBooking({ status: 'ready', slot: selectedSlot, attemptId: crypto.randomUUID() })}>
+          Перейти к подтверждению
+        </Button>
       )}
     </>
   )

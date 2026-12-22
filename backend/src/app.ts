@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import fastifyStatic from '@fastify/static'
 import Fastify from 'fastify'
 import openapiGlue from 'fastify-openapi-glue'
-import { bookingWindow, calendarTimeZone, formatUtcInstant, getSlotEnd, slotStep } from './calendar-time.ts'
+import { createCalendarStore, type Interval } from './calendar-store.ts'
+import { bookingWindow, calendarTimeZone, formatUtcInstant, getBookingEnd, getSlotEnd, slotStep } from './calendar-time.ts'
 import type { RouteHandlers } from './generated/fastify.gen.ts'
-import type { ApiError, Availability, FieldError, MeetingType, Slot } from './generated/types.gen.ts'
+import type { ApiError, Availability, FieldError, Slot } from './generated/types.gen.ts'
 
 const invalidNameMessage = 'Введите название длиной от 1 до 100 символов.'
 const invalidDurationMessage = 'Введите целое число от 5 до 120, кратное 5.'
@@ -15,14 +15,14 @@ const meetingTypeFieldMessages: ReadonlyMap<string, string> = new Map([
   ['description', 'Введите описание длиной до 500 символов.'],
 ])
 
-function availabilityFor(durationMinutes: number, now: number): Availability {
+function availabilityFor(durationMinutes: number, now: number, isOccupied: (interval: Interval) => boolean): Availability {
   const days = bookingWindow(now).map((day) => {
     const { date, workingHours } = day
     const slots: Slot[] = []
     if (workingHours) {
       for (let startAt = workingHours.startAt; startAt < workingHours.endAt; startAt += slotStep) {
         const endAt = getSlotEnd(day, startAt, durationMinutes, now)
-        if (endAt !== undefined) {
+        if (endAt !== undefined && !isOccupied({ startAt, endAt })) {
           slots.push({ startAt: formatUtcInstant(startAt), endAt: formatUtcInstant(endAt) })
         }
       }
@@ -35,8 +35,7 @@ function availabilityFor(durationMinutes: number, now: number): Availability {
 
 export function buildApp({ logger = false, serveFrontend = false, now = Date.now } = {}) {
   const app = Fastify({ logger, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
-  const meetingTypesByName = new Map<string, MeetingType>()
-  const meetingTypesById = new Map<string, MeetingType>()
+  const calendar = createCalendarStore()
   app.addHook('onRoute', (route) => {
     const { schema } = route
     if (!schema || !('operationId' in schema)) return
@@ -61,7 +60,8 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
       return
     }
 
-    if (schema.operationId !== 'createMeetingType') return
+    const isMeetingType = schema.operationId === 'createMeetingType'
+    if (!isMeetingType && schema.operationId !== 'createMeeting') return
 
     // For this flat object, translate TypeSpec's OpenAPI 3.1 keyword to JSON Schema draft-07.
     const body = schema.body as {
@@ -83,7 +83,7 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
 
     route.errorHandler = (error, request, reply) => {
       if (error.statusCode && error.statusCode < 500) {
-        const fieldErrors = (error.validation ?? []).flatMap(({ instancePath, params }) => {
+        const fieldErrors = (isMeetingType ? error.validation ?? [] : []).flatMap(({ instancePath, params }) => {
           const field = params.missingProperty ?? params.additionalProperty ?? instancePath.slice(1)
           if (typeof field !== 'string' || field === '') return []
           return [{ field, message: meetingTypeFieldMessages.get(field) ?? 'Недопустимое поле.' }]
@@ -96,8 +96,9 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
         return reply.code(400).send(body)
       }
 
-      request.log.error({ err: error }, 'Не удалось создать тип встречи')
-      return reply.code(500).send({ code: 'INTERNAL_ERROR', message: 'Не удалось создать тип встречи.' })
+      const message = isMeetingType ? 'Не удалось создать тип встречи.' : 'Не удалось создать встречу.'
+      request.log.error({ err: error }, message)
+      return reply.code(500).send({ code: 'INTERNAL_ERROR', message })
     }
   })
 
@@ -120,8 +121,12 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
         return
       }
 
-      const nameKey = name.toLowerCase()
-      if (meetingTypesByName.has(nameKey)) {
+      const meetingType = calendar.createMeetingType({
+        name,
+        durationMinutes,
+        ...(description?.trim() ? { description } : {}),
+      })
+      if (!meetingType) {
         reply.code(409).send({
           code: 'MEETING_TYPE_NAME_TAKEN',
           message: 'Тип встречи с таким названием уже существует.',
@@ -130,21 +135,13 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
         return
       }
 
-      const meetingType: MeetingType = {
-        id: randomUUID(),
-        name,
-        durationMinutes,
-        ...(description?.trim() ? { description } : {}),
-      }
-      meetingTypesByName.set(nameKey, meetingType)
-      meetingTypesById.set(meetingType.id, meetingType)
       reply.code(201).send(meetingType)
     },
     listMeetingTypes(_request, reply) {
-      reply.code(200).send([...meetingTypesByName.values()])
+      reply.code(200).send(calendar.listMeetingTypes())
     },
     getAvailability(request, reply) {
-      const meetingType = meetingTypesById.get(request.params.meetingTypeId.toLowerCase())
+      const meetingType = calendar.findMeetingType(request.params.meetingTypeId.toLowerCase())
       if (!meetingType) {
         reply.code(404).send({
           code: 'MEETING_TYPE_NOT_FOUND',
@@ -153,7 +150,51 @@ export function buildApp({ logger = false, serveFrontend = false, now = Date.now
         return
       }
 
-      reply.code(200).send(availabilityFor(meetingType.durationMinutes, now()))
+      reply.code(200).send(availabilityFor(meetingType.durationMinutes, now(), calendar.isOccupied))
+    },
+    createMeeting(request, reply) {
+      const meetingTypeId = request.body.meetingTypeId.toLowerCase()
+      const attemptId = request.body.attemptId.toLowerCase()
+      // Fastify's date-time validation rejects invalid Gregorian dates before normalizing the offset.
+      const startAt = Date.parse(request.body.startAt)
+      const previous = calendar.findSuccessfulAttempt(attemptId)
+      if (previous) {
+        if (previous.meeting.meetingTypeId === meetingTypeId && previous.meeting.startAt === startAt) {
+          reply.code(201).send(previous.confirmation)
+        } else {
+          reply.code(409).send({
+            code: 'ATTEMPT_MISMATCH',
+            message: 'Эта попытка уже использована для другого бронирования.',
+          })
+        }
+        return
+      }
+
+      const meetingType = calendar.findMeetingType(meetingTypeId)
+      if (!meetingType) {
+        reply.code(404).send({
+          code: 'MEETING_TYPE_NOT_FOUND',
+          message: 'Тип встречи не найден.',
+        })
+        return
+      }
+
+      const endAt = getBookingEnd(startAt, meetingType.durationMinutes, now())
+      if (endAt === undefined) {
+        reply.code(422).send({
+          code: 'SLOT_UNAVAILABLE',
+          message: 'Выбранное время больше недоступно.',
+        })
+        return
+      }
+
+      const confirmation = calendar.bookMeeting(attemptId, meetingType, { startAt, endAt })
+      if (!confirmation) {
+        reply.code(409).send({ code: 'SLOT_TAKEN', message: 'Выбранный слот уже занят.' })
+        return
+      }
+
+      reply.code(201).send(confirmation)
     },
   }
 

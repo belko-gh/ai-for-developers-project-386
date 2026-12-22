@@ -1,0 +1,58 @@
+import { randomUUID } from 'node:crypto'
+import { formatUtcInstant } from './calendar-time.ts'
+import type { BookingConfirmation, MeetingType } from './generated/types.gen.ts'
+
+export type Interval = { startAt: number; endAt: number }
+type Meeting = Interval & { meetingTypeId: string }
+type SuccessfulAttempt = { meeting: Meeting; confirmation: BookingConfirmation }
+
+export function createCalendarStore() {
+  const meetingTypes = new Map<string, MeetingType>()
+  const meetingTypeNames = new Set<string>()
+  const successfulAttempts = new Map<string, SuccessfulAttempt>()
+
+  function isOccupied({ startAt, endAt }: Interval) {
+    for (const { meeting } of successfulAttempts.values()) {
+      if (startAt < meeting.endAt && meeting.startAt < endAt) return true
+    }
+    return false
+  }
+
+  return {
+    isOccupied,
+    createMeetingType(fields: Omit<MeetingType, 'id'>) {
+      const nameKey = fields.name.toLowerCase()
+      if (meetingTypeNames.has(nameKey)) return undefined
+
+      const meetingType = { id: randomUUID(), ...fields }
+      meetingTypeNames.add(nameKey)
+      meetingTypes.set(meetingType.id, meetingType)
+      return meetingType
+    },
+    listMeetingTypes() {
+      return [...meetingTypes.values()]
+    },
+    findMeetingType(id: string) {
+      return meetingTypes.get(id)
+    },
+    findSuccessfulAttempt(attemptId: string) {
+      return successfulAttempts.get(attemptId)
+    },
+    bookMeeting(attemptId: string, meetingType: MeetingType, interval: Interval) {
+      if (isOccupied(interval)) return undefined
+
+      const { startAt, endAt } = interval
+      const meeting = { meetingTypeId: meetingType.id, startAt, endAt }
+      const confirmation = {
+        meetingTypeId: meetingType.id,
+        meetingTypeName: meetingType.name,
+        startAt: formatUtcInstant(startAt),
+        endAt: formatUtcInstant(endAt),
+      }
+
+      // Recording the meeting and the successful attempt is a single synchronous write.
+      successfulAttempts.set(attemptId, { meeting, confirmation })
+      return confirmation
+    },
+  }
+}

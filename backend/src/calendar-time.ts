@@ -56,6 +56,12 @@ export function getSlotEnd({ workingHours }: BookingDay, startAt: number, durati
   return endAt
 }
 
+export function getBookingEnd(startAt: number, durationMinutes: number, now: number) {
+  const date = localDate.format(startAt)
+  const bookingDay = bookingWindow(now).find((day) => day.date === date)
+  return bookingDay && getSlotEnd(bookingDay, startAt, durationMinutes, now)
+}
+
 export function formatUtcInstant(instant: number) {
   return new Date(instant).toISOString().replace(/\.\d{3}Z$/, 'Z')
 }

@@ -2,7 +2,7 @@
 
 import type { RouteHandler } from 'fastify';
 
-import type { CreateMeetingTypeData, CreateMeetingTypeErrors, CreateMeetingTypeResponses, GetAvailabilityData, GetAvailabilityErrors, GetAvailabilityResponses, GetHealthResponses, ListMeetingTypesErrors, ListMeetingTypesResponses } from './types.gen.ts';
+import type { CreateMeetingData, CreateMeetingErrors, CreateMeetingResponses, CreateMeetingTypeData, CreateMeetingTypeErrors, CreateMeetingTypeResponses, GetAvailabilityData, GetAvailabilityErrors, GetAvailabilityResponses, GetHealthResponses, ListMeetingTypesErrors, ListMeetingTypesResponses } from './types.gen.ts';
 
 export type RouteHandlers = {
     getHealth: RouteHandler<{
@@ -18,5 +18,9 @@ export type RouteHandlers = {
     getAvailability: RouteHandler<{
         Params: GetAvailabilityData['path'];
         Reply: GetAvailabilityErrors & GetAvailabilityResponses;
+    }>;
+    createMeeting: RouteHandler<{
+        Body: CreateMeetingData['body'];
+        Reply: CreateMeetingErrors & CreateMeetingResponses;
     }>;
 };
