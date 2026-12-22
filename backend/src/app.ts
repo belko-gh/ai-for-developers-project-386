@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url'
 import fastifyStatic from '@fastify/static'
 import Fastify from 'fastify'
 import openapiGlue from 'fastify-openapi-glue'
+import { bookingWindow, calendarTimeZone, formatUtcInstant, getSlotEnd, slotStep } from './calendar-time.ts'
 import type { RouteHandlers } from './generated/fastify.gen.ts'
-import type { ApiError, FieldError, MeetingType } from './generated/types.gen.ts'
+import type { ApiError, Availability, FieldError, MeetingType, Slot } from './generated/types.gen.ts'
 
 const invalidNameMessage = 'Введите название длиной от 1 до 100 символов.'
 const invalidDurationMessage = 'Введите целое число от 5 до 120, кратное 5.'
@@ -14,22 +15,47 @@ const meetingTypeFieldMessages: ReadonlyMap<string, string> = new Map([
   ['description', 'Введите описание длиной до 500 символов.'],
 ])
 
-export function buildApp({ logger = false, serveFrontend = false } = {}) {
+function availabilityFor(durationMinutes: number, now: number): Availability {
+  const days = bookingWindow(now).map((day) => {
+    const { date, workingHours } = day
+    const slots: Slot[] = []
+    if (workingHours) {
+      for (let startAt = workingHours.startAt; startAt < workingHours.endAt; startAt += slotStep) {
+        const endAt = getSlotEnd(day, startAt, durationMinutes, now)
+        if (endAt !== undefined) {
+          slots.push({ startAt: formatUtcInstant(startAt), endAt: formatUtcInstant(endAt) })
+        }
+      }
+    }
+    return { date, isWorkingDay: workingHours !== undefined, slots }
+  })
+  // bookingWindow always returns exactly 14 days; map preserves that length.
+  return { timeZone: calendarTimeZone, days: days as Availability['days'] }
+}
+
+export function buildApp({ logger = false, serveFrontend = false, now = Date.now } = {}) {
   const app = Fastify({ logger, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   const meetingTypesByName = new Map<string, MeetingType>()
+  const meetingTypesById = new Map<string, MeetingType>()
   app.addHook('onRoute', (route) => {
     const { schema } = route
     if (!schema || !('operationId' in schema)) return
 
-    if (schema.operationId === 'listMeetingTypes') {
+    if (schema.operationId === 'listMeetingTypes' || schema.operationId === 'getAvailability') {
+      const failureMessage = schema.operationId === 'listMeetingTypes'
+        ? 'Не удалось загрузить каталог типов встреч.'
+        : 'Не удалось загрузить свободные слоты.'
       route.onRequest = async (_request, reply) => {
         reply.header('Cache-Control', 'no-store')
       }
       route.errorHandler = (error, request, reply) => {
-        request.log.error({ err: error }, 'Не удалось загрузить каталог типов встреч')
+        if (error.validation) {
+          return reply.code(400).send({ code: 'INVALID_REQUEST', message: 'Некорректный запрос.' } satisfies ApiError)
+        }
+        request.log.error({ err: error }, failureMessage)
         return reply.code(500).send({
           code: 'INTERNAL_ERROR',
-          message: 'Не удалось загрузить каталог типов встреч.',
+          message: failureMessage,
         } satisfies ApiError)
       }
       return
@@ -111,10 +137,23 @@ export function buildApp({ logger = false, serveFrontend = false } = {}) {
         ...(description?.trim() ? { description } : {}),
       }
       meetingTypesByName.set(nameKey, meetingType)
+      meetingTypesById.set(meetingType.id, meetingType)
       reply.code(201).send(meetingType)
     },
     listMeetingTypes(_request, reply) {
       reply.code(200).send([...meetingTypesByName.values()])
+    },
+    getAvailability(request, reply) {
+      const meetingType = meetingTypesById.get(request.params.meetingTypeId.toLowerCase())
+      if (!meetingType) {
+        reply.code(404).send({
+          code: 'MEETING_TYPE_NOT_FOUND',
+          message: 'Тип встречи не найден.',
+        })
+        return
+      }
+
+      reply.code(200).send(availabilityFor(meetingType.durationMinutes, now()))
     },
   }
 

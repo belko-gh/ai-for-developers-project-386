@@ -8,15 +8,14 @@ export default defineConfig({
   testMatch: '**/*.e2e.ts',
   outputDir: '.cache/playwright',
   projects: [
-    { name: 'vite', use: { ...devices['Desktop Chrome'], baseURL: viteUrl } },
+    { name: 'vite', testIgnore: '**/booking.e2e.ts', use: { ...devices['Desktop Chrome'], baseURL: viteUrl } },
     { name: 'fastify', use: { ...devices['Pixel 7'], baseURL: fastifyUrl } },
   ],
   webServer: [
     { command: 'vite frontend', url: viteUrl },
     {
-      command: 'npm start',
+      command: 'node backend/test/serve-e2e.mjs',
       url: fastifyUrl,
-      env: { HOST: '127.0.0.1' },
       timeout: 60_000,
     },
   ],

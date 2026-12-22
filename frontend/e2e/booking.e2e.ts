@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { fixedNow } from './fixed-time.ts'
 
-test('гость видит в каталоге тип встречи, созданный владельцем', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'fastify', 'Сквозной сценарий выполняется на собранном приложении.')
+test.use({ timezoneId: 'America/Los_Angeles' })
+test.describe.configure({ retries: 0 })
+
+test('гость выбирает тип встречи, дату и свободный слот по Москве', async ({ page }) => {
+  await page.clock.setFixedTime(fixedNow)
 
   await page.goto('/')
   await page.getByRole('link', { name: 'Записаться на звонок' }).click()
@@ -31,4 +35,25 @@ test('гость видит в каталоге тип встречи, созд�
   await expect(card).toBeVisible()
   await expect(card.getByText('Длительность: 30 мин.')).toBeVisible()
   await expect(card.getByText('Вводный звонок')).toBeVisible()
+  await card.getByRole('button', { name: 'Выбрать' }).click()
+  await expect(page).toHaveURL('/booking')
+
+  const dates = page.getByRole('group', { name: 'Дата' })
+  await expect(dates.getByRole('radio')).toHaveCount(14)
+  await expect(dates.getByRole('radio').first()).toHaveAccessibleName('22 декабря 2026 г.')
+  await expect(dates.getByRole('radio').last()).toHaveAccessibleName('4 января 2027 г.')
+  await expect(dates.getByText('Нерабочий день')).toHaveCount(4)
+  await expect(page.getByText('Время московское')).toBeVisible()
+  await dates.getByRole('radio', { name: '22 декабря 2026 г.' }).check()
+  const slot = page.getByRole('radio', { name: '10:00–10:30' })
+  await slot.check()
+  await expect(slot).toBeChecked()
+
+  await page.getByRole('button', { name: 'К каталогу' }).click()
+  await expect(card).toBeVisible()
+  await card.getByRole('button', { name: 'Выбрать' }).click()
+  await expect(dates).toBeVisible()
+  await page.reload()
+  await expect(card).toBeVisible()
+  await expect(dates).not.toBeVisible()
 })

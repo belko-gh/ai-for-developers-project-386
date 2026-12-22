@@ -10,6 +10,40 @@ export type ApiError = {
     fieldErrors?: Array<FieldError>;
 };
 
+export type Availability = {
+    timeZone: 'Europe/Moscow';
+    /**
+     * Даты по Москве в порядке возрастания, начиная с текущей даты.
+     */
+    days: [
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay,
+        AvailabilityDay
+    ];
+};
+
+export type AvailabilityDay = {
+    date: CalendarDate;
+    isWorkingDay: boolean;
+    /**
+     * Свободные слоты в порядке возрастания времени начала.
+     */
+    slots: Array<Slot>;
+};
+
+export type CalendarDate = string;
+
 export type CreateMeetingTypeRequest = {
     /**
      * От 1 до 100 символов после обрезки пробельных символов по краям.
@@ -19,7 +53,7 @@ export type CreateMeetingTypeRequest = {
     description?: string;
 };
 
-export type ErrorCode = 'INVALID_REQUEST' | 'UNSUPPORTED_MEDIA_TYPE' | 'MEETING_TYPE_NAME_TAKEN' | 'INTERNAL_ERROR';
+export type ErrorCode = 'INVALID_REQUEST' | 'UNSUPPORTED_MEDIA_TYPE' | 'MEETING_TYPE_NAME_TAKEN' | 'MEETING_TYPE_NOT_FOUND' | 'INTERNAL_ERROR';
 
 export type FieldError = {
     field: string;
@@ -43,6 +77,13 @@ export type MeetingType = {
 };
 
 export type MeetingTypeId = string;
+
+export type Slot = {
+    startAt: UtcInstant;
+    endAt: UtcInstant;
+};
+
+export type UtcInstant = string;
 
 export type GetHealthData = {
     body?: never;
@@ -121,3 +162,38 @@ export type CreateMeetingTypeResponses = {
 };
 
 export type CreateMeetingTypeResponse = CreateMeetingTypeResponses[keyof CreateMeetingTypeResponses];
+
+export type GetAvailabilityData = {
+    body?: never;
+    path: {
+        meetingTypeId: MeetingTypeId;
+    };
+    query?: never;
+    url: '/api/meeting-types/{meetingTypeId}/availability';
+};
+
+export type GetAvailabilityErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ApiError;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ApiError;
+    /**
+     * Server error
+     */
+    500: ApiError;
+};
+
+export type GetAvailabilityError = GetAvailabilityErrors[keyof GetAvailabilityErrors];
+
+export type GetAvailabilityResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: Availability;
+};
+
+export type GetAvailabilityResponse = GetAvailabilityResponses[keyof GetAvailabilityResponses];

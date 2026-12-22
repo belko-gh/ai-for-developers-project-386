@@ -17,7 +17,7 @@ model Health {
 op getHealth(): Health;
 
 @format("uuid")
-@pattern("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+@pattern("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 scalar MeetingTypeId extends string;
 
 @minValue(5)
@@ -49,6 +49,7 @@ enum ErrorCode {
   INVALID_REQUEST,
   UNSUPPORTED_MEDIA_TYPE,
   MEETING_TYPE_NAME_TAKEN,
+  MEETING_TYPE_NOT_FOUND,
   INTERNAL_ERROR,
 }
 
@@ -87,4 +88,43 @@ op listMeetingTypes():
     @header("Cache-Control") cacheControl: "no-store";
     @body body: MeetingType[];
   }
+  | ApiErrorResponse<500>;
+
+scalar CalendarDate extends plainDate;
+
+@pattern("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
+@format("date-time")
+scalar UtcInstant extends string;
+
+model Slot {
+  startAt: UtcInstant;
+  endAt: UtcInstant;
+}
+
+model AvailabilityDay {
+  date: CalendarDate;
+  isWorkingDay: boolean;
+  @doc("Свободные слоты в порядке возрастания времени начала.")
+  slots: Slot[];
+}
+
+model Availability {
+  timeZone: "Europe/Moscow";
+  @minItems(14)
+  @maxItems(14)
+  @doc("Даты по Москве в порядке возрастания, начиная с текущей даты.")
+  days: AvailabilityDay[];
+}
+
+@get
+@route("/api/meeting-types/{meetingTypeId}/availability")
+@operationId("getAvailability")
+op getAvailability(@path meetingTypeId: MeetingTypeId):
+  {
+    @statusCode status: 200;
+    @header("Cache-Control") cacheControl: "no-store";
+    @body body: Availability;
+  }
+  | ApiErrorResponse<400>
+  | ApiErrorResponse<404>
   | ApiErrorResponse<500>;
