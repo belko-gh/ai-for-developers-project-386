@@ -1,6 +1,14 @@
 import { Alert, Button, Fieldset, Radio, ScrollArea, SimpleGrid, Stack, Text, Title } from '@mantine/core'
-import { useCallback, useEffect, useState } from 'react'
-import { createMeeting, getAvailability, type Availability, type BookingConfirmation, type MeetingType, type Slot } from './api/generated'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  createMeeting,
+  getAvailability,
+  type Availability,
+  type BookingConfirmation,
+  type ErrorCode,
+  type MeetingType,
+  type Slot,
+} from './api/generated'
 import { formatCalendarDate, formatMoscowDate, formatMoscowInterval, millisecondsUntilMoscowMidnight } from './moscow-time.ts'
 
 type Calendar =
@@ -10,8 +18,23 @@ type Calendar =
 type Selection = { date?: string; startAt?: string }
 
 type Booking =
-  | { status: 'ready' | 'pending' | 'failed'; slot: Slot; attemptId: string }
+  | { status: 'ready' | 'pending' | 'unknown' | 'retrying'; slot: Slot; attemptId: string }
   | { status: 'confirmed'; confirmation: BookingConfirmation }
+
+function getSelectionErrorMessage(code: ErrorCode | undefined) {
+  switch (code) {
+    case 'SLOT_TAKEN':
+      return 'Выбранный слот уже занят'
+    case 'SLOT_UNAVAILABLE':
+      return 'Выбранное время больше недоступно'
+    case 'INVALID_REQUEST':
+    case 'UNSUPPORTED_MEDIA_TYPE':
+    case 'ATTEMPT_MISMATCH':
+      return 'Не удалось отправить выбранное время'
+    default:
+      return undefined
+  }
+}
 
 export default function MeetingTypeCalendar({ meetingType, onReturn }: {
   meetingType: MeetingType
@@ -21,7 +44,11 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
   const [selection, setSelection] = useState<Selection>({})
   const [version, setVersion] = useState(0)
   const [booking, setBooking] = useState<Booking>()
+  const [selectionError, setSelectionError] = useState<string>()
+  const bookingRequest = useRef<AbortController | null>(null)
   const showingCalendar = booking === undefined
+
+  useEffect(() => () => bookingRequest.current?.abort(), [])
 
   const refresh = useCallback(() => {
     setCalendar({ status: 'loading' })
@@ -77,28 +104,47 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
   const selectedSlot = selectedDay?.slots.find(({ startAt }) => startAt === selection.startAt)
 
   async function confirmBooking() {
-    if (!booking || booking.status === 'pending' || booking.status === 'confirmed') return
+    if (!booking || (booking.status !== 'ready' && booking.status !== 'unknown')) return
 
-    setBooking({ ...booking, status: 'pending' })
+    const controller = new AbortController()
+    const { signal } = controller
+    bookingRequest.current = controller
+    setBooking({ ...booking, status: booking.status === 'ready' ? 'pending' : 'retrying' })
     try {
-      const { data, response } = await createMeeting({
+      const { data, error, response } = await createMeeting({
         body: { meetingTypeId: meetingType.id, startAt: booking.slot.startAt, attemptId: booking.attemptId },
+        signal,
       })
+      if (signal.aborted) return
       if (response?.status === 201 && data) {
         setBooking({ status: 'confirmed', confirmation: data })
         return
       }
+      if (error?.code === 'MEETING_TYPE_NOT_FOUND') {
+        onReturn(true)
+        return
+      }
+      const message = getSelectionErrorMessage(error?.code)
+      if (message) {
+        setSelectionError(message)
+        setSelection(({ date }) => ({ date }))
+        setBooking(undefined)
+        refresh()
+        return
+      }
     } catch {
-      setBooking({ ...booking, status: 'failed' })
-      return
+      // Without a response, the result of the same attempt is still unknown.
+    } finally {
+      bookingRequest.current = null
     }
-    setBooking({ ...booking, status: 'failed' })
+    if (!signal.aborted) setBooking({ ...booking, status: 'unknown' })
   }
 
   if (booking) {
     const confirmed = booking.status === 'confirmed'
     const { startAt, endAt } = confirmed ? booking.confirmation : booking.slot
-    const pending = booking.status === 'pending'
+    const pending = booking.status === 'pending' || booking.status === 'retrying'
+    const retry = booking.status === 'unknown' || booking.status === 'retrying'
 
     return (
       <>
@@ -109,8 +155,10 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
         <Text>Время московское</Text>
         {!confirmed && (
           <>
-            {booking.status === 'failed' && <Alert color="red" role="alert">Не удалось подтвердить бронирование</Alert>}
-            <Button loading={pending} onClick={confirmBooking}>Подтвердить бронирование</Button>
+            {retry && <Alert color="red" role="alert">Не удалось проверить, создана ли встреча</Alert>}
+            <Button loading={pending} onClick={confirmBooking}>
+              {retry ? 'Повторить подтверждение' : 'Подтвердить бронирование'}
+            </Button>
             <Button variant="default" disabled={pending} onClick={() => {
               setBooking(undefined)
               refresh()
@@ -129,6 +177,7 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
       <Title>{meetingType.name}</Title>
       <Button variant="default" onClick={() => onReturn(false)}>К каталогу</Button>
       <Text>Время московское</Text>
+      {selectionError && <Alert color="red" role="alert">{selectionError}</Alert>}
       {calendar.status === 'loading' && <Text role="status">Загружаем свободные слоты…</Text>}
       {calendar.status === 'failed' && (
         <Stack gap="xs" align="start">
@@ -175,7 +224,10 @@ export default function MeetingTypeCalendar({ meetingType, onReturn }: {
         </Fieldset>
       )}
       {selectedSlot && (
-        <Button onClick={() => setBooking({ status: 'ready', slot: selectedSlot, attemptId: crypto.randomUUID() })}>
+        <Button onClick={() => {
+          setSelectionError(undefined)
+          setBooking({ status: 'ready', slot: selectedSlot, attemptId: crypto.randomUUID() })
+        }}>
           Перейти к подтверждению
         </Button>
       )}
