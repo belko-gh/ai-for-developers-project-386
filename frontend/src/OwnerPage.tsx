@@ -1,6 +1,7 @@
 import { Alert, Anchor, Button, Container, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { useRef, useState, type SubmitEvent } from 'react'
 import { createMeetingType } from './api/generated'
+import UpcomingMeetings from './UpcomingMeetings.tsx'
 
 type Submission =
   | { status: 'pending' | 'created' | 'failed' }
@@ -56,7 +57,7 @@ export default function OwnerPage() {
     <Container component="main" size="xs" py="xl">
       <Stack>
         <Title>Управление календарём</Title>
-        <Text>Открытый учебный режим: любой посетитель может создавать типы встреч.</Text>
+        <Text>Открытый учебный режим: любой посетитель может создавать типы встреч и просматривать предстоящие встречи.</Text>
         <Anchor href="/">На главную</Anchor>
         <form onSubmit={submit} noValidate aria-busy={pending}>
           <Stack>
@@ -95,6 +96,7 @@ export default function OwnerPage() {
             <Button type="submit" loading={pending}>Создать тип встречи</Button>
           </Stack>
         </form>
+        <UpcomingMeetings />
       </Stack>
     </Container>
   )

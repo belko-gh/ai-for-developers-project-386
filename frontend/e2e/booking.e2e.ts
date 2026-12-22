@@ -4,7 +4,7 @@ import { fixedNow } from './fixed-time.ts'
 test.use({ timezoneId: 'America/Los_Angeles' })
 test.describe.configure({ retries: 0 })
 
-test('гость бронирует встречу и видит подтверждение по Москве', async ({ page }) => {
+test('гость бронирует встречу, владелец видит её после обновления списка', async ({ page, context }) => {
   await page.clock.setFixedTime(fixedNow)
 
   await page.goto('/')
@@ -12,25 +12,29 @@ test('гость бронирует встречу и видит подтвер�
   await expect(page).toHaveURL('/booking')
   await expect(page.getByText('Пока нет доступных типов встреч')).toBeVisible()
 
-  await page.getByRole('link', { name: 'На главную' }).click()
-  await page.getByRole('link', { name: 'Управление календарём' }).click()
-  await expect(page).toHaveURL('/owner')
+  const ownerPage = await context.newPage()
+  await ownerPage.goto('/')
+  await ownerPage.getByRole('link', { name: 'Управление календарём' }).click()
+  await expect(ownerPage).toHaveURL('/owner')
 
-  const name = page.getByLabel('Название')
-  const duration = page.getByLabel('Длительность, минуты')
-  const description = page.getByLabel('Описание')
+  const upcoming = ownerPage.getByRole('region', { name: 'Предстоящие встречи' })
+  const emptyList = upcoming.getByText('Предстоящих встреч нет')
+  await expect(emptyList).toBeVisible()
+
+  const name = ownerPage.getByLabel('Название')
+  const duration = ownerPage.getByLabel('Длительность, минуты')
+  const description = ownerPage.getByLabel('Описание')
   await name.fill('Консультация')
   await duration.fill('30')
   await description.fill('Вводный звонок')
-  await page.getByRole('button', { name: 'Создать тип встречи' }).click()
+  await ownerPage.getByRole('button', { name: 'Создать тип встречи' }).click()
 
-  await expect(page.getByRole('status')).toHaveText('Тип встречи создан')
+  await expect(ownerPage.getByRole('status').filter({ hasText: 'Тип встречи создан' })).toBeVisible()
   await expect(name).toHaveValue('')
   await expect(duration).toHaveValue('')
   await expect(description).toHaveValue('')
 
-  await page.getByRole('link', { name: 'На главную' }).click()
-  await page.getByRole('link', { name: 'Записаться на звонок' }).click()
+  await page.reload()
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Консультация' }) })
   await expect(card).toBeVisible()
   await expect(card.getByText('Длительность: 30 мин.')).toBeVisible()
@@ -70,6 +74,15 @@ test('гость бронирует встречу и видит подтвер�
   await expect(page.getByText('22 декабря 2026 г.', { exact: true })).toBeVisible()
   await expect(page.getByText('10:00–10:30', { exact: true })).toBeVisible()
   await expect(page.getByText('Время московское')).toBeVisible()
+
+  await expect(emptyList).toBeVisible()
+  await upcoming.getByRole('button', { name: 'Обновить' }).click()
+  await expect(upcoming.getByText('Время московское')).toBeVisible()
+  await expect(upcoming.getByRole('listitem')).toHaveCount(1)
+  const meeting = upcoming.getByRole('listitem')
+  await expect(meeting.getByText('Консультация', { exact: true })).toBeVisible()
+  await expect(meeting.getByText('22 декабря 2026 г.', { exact: true })).toBeVisible()
+  await expect(meeting.getByText('10:00–10:30', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'К каталогу' }).click()
   await expect(card).toBeVisible()

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { buildApp } from '../src/app.ts'
-import type { Availability, ErrorCode } from '../src/generated/types.gen.ts'
+import type { Availability, BookingConfirmation, ErrorCode } from '../src/generated/types.gen.ts'
 
 let app: ReturnType<typeof buildApp>
 let now: number
@@ -33,6 +33,57 @@ function expectError(response: Awaited<ReturnType<typeof book>>, status: number,
   expect(response.statusCode).toBe(status)
   expect(response.json()).toMatchObject({ code, message: expect.any(String) })
 }
+
+test('returns an empty upcoming list with caching disabled', async () => {
+  const response = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
+
+  expect(response.statusCode).toBe(200)
+  expect(response.headers['cache-control']).toBe('no-store')
+  expect(response.json()).toEqual([])
+})
+
+test('lists newly confirmed meetings of all types in start order', async () => {
+  const consultation = await createMeetingType('Консультация', 30)
+  const introduction = await createMeetingType('Знакомство', 15)
+  const later = { meetingTypeName: 'Консультация', startAt: '2026-12-22T09:00:00Z', endAt: '2026-12-22T09:30:00Z' }
+  const earlier = { meetingTypeName: 'Знакомство', startAt: '2026-12-22T07:00:00Z', endAt: '2026-12-22T07:15:00Z' }
+
+  expect((await book(consultation, later.startAt)).statusCode).toBe(201)
+  const afterFirst = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
+  expect(afterFirst.statusCode).toBe(200)
+  expect(afterFirst.json()).toEqual([later])
+
+  expect((await book(introduction, earlier.startAt)).statusCode).toBe(201)
+  const afterSecond = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
+  expect(afterSecond.statusCode).toBe(200)
+  expect(afterSecond.json()).toEqual([earlier, later])
+})
+
+test('lists a meeting beyond the booking window and excludes it exactly when it starts', async () => {
+  const consultation = await createMeetingType('Консультация', 30)
+  const meeting = {
+    meetingTypeName: 'Консультация',
+    startAt: '2027-01-04T07:00:00Z',
+    endAt: '2027-01-04T07:30:00Z',
+  }
+  expect((await book(consultation, meeting.startAt)).statusCode).toBe(201)
+
+  // Move the clock back one day so the saved 4 January meeting is outside the booking window.
+  now = Date.parse('2026-12-21T06:00:00Z')
+  const outsideWindow = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
+  expect(outsideWindow.statusCode).toBe(200)
+  expect(outsideWindow.json()).toEqual([meeting])
+
+  now = Date.parse('2027-01-04T06:59:00Z')
+  const beforeStart = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
+  expect(beforeStart.statusCode).toBe(200)
+  expect(beforeStart.json()).toEqual([meeting])
+
+  now = Date.parse(meeting.startAt)
+  const atStart = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
+  expect(atStart.statusCode).toBe(200)
+  expect(atStart.json()).toEqual([])
+})
 
 test('confirms a booking with its normalized type ID and a server-calculated UTC interval', async () => {
   const meetingTypeId = await createMeetingType('Консультация', 30)
@@ -78,8 +129,15 @@ test('allows only one of two concurrent overlapping bookings for different meeti
     book(consultation, '2026-12-22T07:00:00Z'),
     book(introduction, '2026-12-22T07:15:00Z'),
   ])
-  expect(responses.map(({ statusCode }) => statusCode).sort()).toEqual([201, 409])
-  expect(responses.find(({ statusCode }) => statusCode === 409)?.json()).toMatchObject({ code: 'SLOT_TAKEN' })
+  responses.sort((left, right) => left.statusCode - right.statusCode)
+  expect(responses.map(({ statusCode }) => statusCode)).toEqual([201, 409])
+  const [accepted, rejected] = responses
+  expectError(rejected, 409, 'SLOT_TAKEN')
+
+  const { meetingTypeName, startAt, endAt } = accepted.json<BookingConfirmation>()
+  const upcoming = await app.inject({ method: 'GET', url: '/api/meetings/upcoming' })
+  expect(upcoming.statusCode).toBe(200)
+  expect(upcoming.json()).toEqual([{ meetingTypeName, startAt, endAt }])
 })
 
 test('availability and booking reject full, nested and partial overlap across types but allow both adjacent intervals', async () => {
