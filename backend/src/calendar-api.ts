@@ -16,22 +16,13 @@ const readFailureMessages: ReadonlyMap<string, string> = new Map([
   ['listUpcomingMeetings', 'Не удалось загрузить список встреч.'],
 ])
 
-function meetingTypeFieldErrors({ body, validationError }: FastifyRequest) {
+function meetingTypeFieldErrors({ validationError }: FastifyRequest) {
   const invalidFields = new Set<string>()
   for (const { instancePath, params } of validationError?.validation ?? []) {
     const field = params.missingProperty ?? params.additionalProperty ?? instancePath.slice(1)
     if (typeof field === 'string') invalidFields.add(field)
   }
 
-  if (typeof body === 'object' && body !== null) {
-    if ('name' in body && typeof body.name === 'string') {
-      const length = [...body.name.trim()].length
-      if (length === 0 || length > 100) invalidFields.add('name')
-    }
-    if ('durationMinutes' in body && typeof body.durationMinutes === 'number' && body.durationMinutes % 5 !== 0) {
-      invalidFields.add('durationMinutes')
-    }
-  }
   invalidFields.delete('')
 
   return [...invalidFields].map((field) => ({
@@ -83,11 +74,10 @@ export function registerCalendarApi(app: FastifyInstance, serviceHandlers: Route
     }
 
     if (isMeetingType) {
-      // Combine schema errors with the rules for the trimmed name and five-minute duration.
       route.attachValidation = true
       route.preHandler = async (request, reply) => {
-        const fieldErrors = meetingTypeFieldErrors(request)
-        if (request.validationError || fieldErrors.length > 0) {
+        if (request.validationError) {
+          const fieldErrors = meetingTypeFieldErrors(request)
           return reply.code(400).send(fieldErrors.length > 0 ? { ...invalidRequest, fieldErrors } : invalidRequest)
         }
       }

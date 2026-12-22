@@ -1,7 +1,9 @@
 import "@typespec/http";
+import "@typespec/json-schema";
 import "@typespec/openapi";
 
 using TypeSpec.Http;
+using TypeSpec.JsonSchema;
 using TypeSpec.OpenAPI;
 
 @service(#{ title: "Календарь звонков" })
@@ -24,13 +26,14 @@ scalar MeetingTypeId extends UuidV4;
 
 @minValue(5)
 @maxValue(120)
-@doc("Длительность в минутах, кратная 5.")
+@multipleOf(5)
 scalar MeetingDuration extends integer;
 
 model CreateMeetingTypeRequest {
   ...Record<never>;
 
   @doc("От 1 до 100 символов после обрезки пробельных символов по краям.")
+  @pattern("^\\s*\\S(?:[\\s\\S]{0,98}\\S)?\\s*$")
   name: string;
   durationMinutes: MeetingDuration;
   @maxLength(500)
@@ -69,9 +72,22 @@ model ApiError {
   fieldErrors?: FieldError[];
 }
 
-model ApiErrorResponse<Status extends integer> {
+model ErrorWithCode<Code extends ErrorCode> extends ApiError {
+  code: Code;
+}
+
+model NameFieldError extends FieldError {
+  field: "name";
+}
+
+model MeetingTypeNameTakenError extends ErrorWithCode<ErrorCode.MEETING_TYPE_NAME_TAKEN> {
+  @minItems(1)
+  fieldErrors: NameFieldError[];
+}
+
+model ApiErrorResponse<Status extends integer, ErrorBody extends ApiError> {
   @statusCode status: Status;
-  @body body: ApiError;
+  @body body: ErrorBody;
 }
 
 @post
@@ -79,10 +95,10 @@ model ApiErrorResponse<Status extends integer> {
 @operationId("createMeetingType")
 op createMeetingType(@body body: CreateMeetingTypeRequest):
   { @statusCode status: 201; @body body: MeetingType; }
-  | ApiErrorResponse<400>
-  | ApiErrorResponse<409>
-  | ApiErrorResponse<415>
-  | ApiErrorResponse<500>;
+  | ApiErrorResponse<400, ErrorWithCode<ErrorCode.INVALID_REQUEST>>
+  | ApiErrorResponse<409, MeetingTypeNameTakenError>
+  | ApiErrorResponse<415, ErrorWithCode<ErrorCode.UNSUPPORTED_MEDIA_TYPE>>
+  | ApiErrorResponse<500, ErrorWithCode<ErrorCode.INTERNAL_ERROR>>;
 
 @get
 @route("/api/meeting-types")
@@ -93,7 +109,7 @@ op listMeetingTypes():
     @header("Cache-Control") cacheControl: "no-store";
     @body body: MeetingType[];
   }
-  | ApiErrorResponse<500>;
+  | ApiErrorResponse<500, ErrorWithCode<ErrorCode.INTERNAL_ERROR>>;
 
 scalar CalendarDate extends plainDate;
 
@@ -130,9 +146,9 @@ op getAvailability(@path meetingTypeId: MeetingTypeId):
     @header("Cache-Control") cacheControl: "no-store";
     @body body: Availability;
   }
-  | ApiErrorResponse<400>
-  | ApiErrorResponse<404>
-  | ApiErrorResponse<500>;
+  | ApiErrorResponse<400, ErrorWithCode<ErrorCode.INVALID_REQUEST>>
+  | ApiErrorResponse<404, ErrorWithCode<ErrorCode.MEETING_TYPE_NOT_FOUND>>
+  | ApiErrorResponse<500, ErrorWithCode<ErrorCode.INTERNAL_ERROR>>;
 
 scalar AttemptId extends UuidV4;
 
@@ -159,12 +175,12 @@ model BookingConfirmation {
 @operationId("createMeeting")
 op createMeeting(@body body: CreateMeetingRequest):
   { @statusCode status: 201; @body body: BookingConfirmation; }
-  | ApiErrorResponse<400>
-  | ApiErrorResponse<404>
-  | ApiErrorResponse<409>
-  | ApiErrorResponse<415>
-  | ApiErrorResponse<422>
-  | ApiErrorResponse<500>;
+  | ApiErrorResponse<400, ErrorWithCode<ErrorCode.INVALID_REQUEST>>
+  | ApiErrorResponse<404, ErrorWithCode<ErrorCode.MEETING_TYPE_NOT_FOUND>>
+  | ApiErrorResponse<409, ErrorWithCode<ErrorCode.ATTEMPT_MISMATCH | ErrorCode.SLOT_TAKEN>>
+  | ApiErrorResponse<415, ErrorWithCode<ErrorCode.UNSUPPORTED_MEDIA_TYPE>>
+  | ApiErrorResponse<422, ErrorWithCode<ErrorCode.SLOT_UNAVAILABLE>>
+  | ApiErrorResponse<500, ErrorWithCode<ErrorCode.INTERNAL_ERROR>>;
 
 model UpcomingMeeting {
   meetingTypeName: string;
@@ -182,4 +198,4 @@ op listUpcomingMeetings():
     @header("Cache-Control") cacheControl: "no-store";
     @body body: UpcomingMeeting[];
   }
-  | ApiErrorResponse<500>;
+  | ApiErrorResponse<500, ErrorWithCode<ErrorCode.INTERNAL_ERROR>>;

@@ -31,25 +31,52 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - INVALID_REQUEST
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
         '409':
           description: The request conflicts with the current state of the server.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                $ref: '#/components/schemas/MeetingTypeNameTakenError'
         '415':
           description: Client error
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - UNSUPPORTED_MEDIA_TYPE
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
         '500':
           description: Server error
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - INTERNAL_ERROR
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
       requestBody:
         required: true
         content:
@@ -80,7 +107,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - INTERNAL_ERROR
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
   /api/meeting-types/{meetingTypeId}/availability:
     get:
       operationId: getAvailability
@@ -109,19 +145,46 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - INVALID_REQUEST
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
         '404':
           description: The server cannot find the requested resource.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - MEETING_TYPE_NOT_FOUND
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
         '500':
           description: Server error
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - INTERNAL_ERROR
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
   /api/meetings:
     post:
       operationId: createMeeting
@@ -138,37 +201,95 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - INVALID_REQUEST
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
         '404':
           description: The server cannot find the requested resource.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - MEETING_TYPE_NOT_FOUND
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
         '409':
           description: The request conflicts with the current state of the server.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - ATTEMPT_MISMATCH
+                      - type: string
+                        enum:
+                          - SLOT_TAKEN
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
         '415':
           description: Client error
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - UNSUPPORTED_MEDIA_TYPE
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
         '422':
           description: Client error
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - SLOT_UNAVAILABLE
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
         '500':
           description: Server error
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - INTERNAL_ERROR
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
       requestBody:
         required: true
         content:
@@ -201,7 +322,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                type: object
+                required:
+                  - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - INTERNAL_ERROR
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
 components:
   schemas:
     ApiError:
@@ -301,6 +431,7 @@ components:
       properties:
         name:
           type: string
+          pattern: ^\s*\S(?:[\s\S]{0,98}\S)?\s*$
           description: От 1 до 100 символов после обрезки пробельных символов по краям.
         durationMinutes:
           $ref: '#/components/schemas/MeetingDuration'
@@ -343,7 +474,7 @@ components:
       type: integer
       minimum: 5
       maximum: 120
-      description: Длительность в минутах, кратная 5.
+      multipleOf: 5
     MeetingType:
       type: object
       required:
@@ -366,6 +497,38 @@ components:
       type: string
       pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
       format: uuid
+    MeetingTypeNameTakenError:
+      type: object
+      required:
+        - fieldErrors
+      properties:
+        fieldErrors:
+          type: array
+          items:
+            $ref: '#/components/schemas/NameFieldError'
+          minItems: 1
+      allOf:
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              type: string
+              enum:
+                - MEETING_TYPE_NAME_TAKEN
+          allOf:
+            - $ref: '#/components/schemas/ApiError'
+    NameFieldError:
+      type: object
+      required:
+        - field
+      properties:
+        field:
+          type: string
+          enum:
+            - name
+      allOf:
+        - $ref: '#/components/schemas/FieldError'
     Slot:
       type: object
       required:

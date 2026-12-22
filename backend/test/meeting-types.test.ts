@@ -32,6 +32,16 @@ test('creates a meeting type with a server-generated UUID and a trimmed name', a
 })
 
 test.each([
+  ['1 character', 'Я'],
+  ['100 Unicode characters', '🙂'.repeat(100)],
+])('accepts a name with %s after trimming', async (_label, name) => {
+  const response = await createMeetingType({ name: `\u00a0${name}\t`, durationMinutes: 30 })
+
+  expect(response.statusCode).toBe(201)
+  expect(response.json()).toMatchObject({ name })
+})
+
+test.each([
   ['whitespace-only name', { name: ' \t ' }, 'name'],
   ['overlong name', { name: 'я'.repeat(101) }, 'name'],
   ['non-string name', { name: 123 }, 'name'],

@@ -81,9 +81,6 @@ export type Health = {
     status: 'ok';
 };
 
-/**
- * Длительность в минутах, кратная 5.
- */
 export type MeetingDuration = number;
 
 export type MeetingType = {
@@ -94,6 +91,16 @@ export type MeetingType = {
 };
 
 export type MeetingTypeId = string;
+
+export type MeetingTypeNameTakenError = ApiError & {
+    code: 'MEETING_TYPE_NAME_TAKEN';
+} & {
+    fieldErrors: Array<NameFieldError>;
+};
+
+export type NameFieldError = FieldError & {
+    field: 'name';
+};
 
 export type Slot = {
     startAt: UtcInstant;
@@ -137,7 +144,9 @@ export type ListMeetingTypesErrors = {
     /**
      * Server error
      */
-    500: ApiError;
+    500: ApiError & {
+        code: 'INTERNAL_ERROR';
+    };
 };
 
 export type ListMeetingTypesError = ListMeetingTypesErrors[keyof ListMeetingTypesErrors];
@@ -162,19 +171,25 @@ export type CreateMeetingTypeErrors = {
     /**
      * The server could not understand the request due to invalid syntax.
      */
-    400: ApiError;
+    400: ApiError & {
+        code: 'INVALID_REQUEST';
+    };
     /**
      * The request conflicts with the current state of the server.
      */
-    409: ApiError;
+    409: MeetingTypeNameTakenError;
     /**
      * Client error
      */
-    415: ApiError;
+    415: ApiError & {
+        code: 'UNSUPPORTED_MEDIA_TYPE';
+    };
     /**
      * Server error
      */
-    500: ApiError;
+    500: ApiError & {
+        code: 'INTERNAL_ERROR';
+    };
 };
 
 export type CreateMeetingTypeError = CreateMeetingTypeErrors[keyof CreateMeetingTypeErrors];
@@ -201,15 +216,21 @@ export type GetAvailabilityErrors = {
     /**
      * The server could not understand the request due to invalid syntax.
      */
-    400: ApiError;
+    400: ApiError & {
+        code: 'INVALID_REQUEST';
+    };
     /**
      * The server cannot find the requested resource.
      */
-    404: ApiError;
+    404: ApiError & {
+        code: 'MEETING_TYPE_NOT_FOUND';
+    };
     /**
      * Server error
      */
-    500: ApiError;
+    500: ApiError & {
+        code: 'INTERNAL_ERROR';
+    };
 };
 
 export type GetAvailabilityError = GetAvailabilityErrors[keyof GetAvailabilityErrors];
@@ -234,27 +255,39 @@ export type CreateMeetingErrors = {
     /**
      * The server could not understand the request due to invalid syntax.
      */
-    400: ApiError;
+    400: ApiError & {
+        code: 'INVALID_REQUEST';
+    };
     /**
      * The server cannot find the requested resource.
      */
-    404: ApiError;
+    404: ApiError & {
+        code: 'MEETING_TYPE_NOT_FOUND';
+    };
     /**
      * The request conflicts with the current state of the server.
      */
-    409: ApiError;
+    409: ApiError & {
+        code: 'ATTEMPT_MISMATCH' | 'SLOT_TAKEN';
+    };
     /**
      * Client error
      */
-    415: ApiError;
+    415: ApiError & {
+        code: 'UNSUPPORTED_MEDIA_TYPE';
+    };
     /**
      * Client error
      */
-    422: ApiError;
+    422: ApiError & {
+        code: 'SLOT_UNAVAILABLE';
+    };
     /**
      * Server error
      */
-    500: ApiError;
+    500: ApiError & {
+        code: 'INTERNAL_ERROR';
+    };
 };
 
 export type CreateMeetingError = CreateMeetingErrors[keyof CreateMeetingErrors];
@@ -279,7 +312,9 @@ export type ListUpcomingMeetingsErrors = {
     /**
      * Server error
      */
-    500: ApiError;
+    500: ApiError & {
+        code: 'INTERNAL_ERROR';
+    };
 };
 
 export type ListUpcomingMeetingsError = ListUpcomingMeetingsErrors[keyof ListUpcomingMeetingsErrors];
