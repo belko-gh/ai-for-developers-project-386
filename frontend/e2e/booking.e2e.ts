@@ -1,9 +1,14 @@
 import { expect, test } from '@playwright/test'
 
-test('владелец создаёт тип встречи и видит очищенную форму', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'fastify', 'Сценарий создания выполняется на собранном приложении.')
+test('гость видит в каталоге тип встречи, созданный владельцем', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'fastify', 'Сквозной сценарий выполняется на собранном приложении.')
 
   await page.goto('/')
+  await page.getByRole('link', { name: 'Записаться на звонок' }).click()
+  await expect(page).toHaveURL('/booking')
+  await expect(page.getByText('Пока нет доступных типов встреч')).toBeVisible()
+
+  await page.getByRole('link', { name: 'На главную' }).click()
   await page.getByRole('link', { name: 'Управление календарём' }).click()
   await expect(page).toHaveURL('/owner')
 
@@ -19,4 +24,11 @@ test('владелец создаёт тип встречи и видит очи
   await expect(name).toHaveValue('')
   await expect(duration).toHaveValue('')
   await expect(description).toHaveValue('')
+
+  await page.getByRole('link', { name: 'На главную' }).click()
+  await page.getByRole('link', { name: 'Записаться на звонок' }).click()
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Консультация' }) })
+  await expect(card).toBeVisible()
+  await expect(card.getByText('Длительность: 30 мин.')).toBeVisible()
+  await expect(card.getByText('Вводный звонок')).toBeVisible()
 })

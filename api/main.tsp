@@ -77,3 +77,14 @@ op createMeetingType(@body body: CreateMeetingTypeRequest):
   | ApiErrorResponse<409>
   | ApiErrorResponse<415>
   | ApiErrorResponse<500>;
+
+@get
+@route("/api/meeting-types")
+@operationId("listMeetingTypes")
+op listMeetingTypes():
+  {
+    @statusCode status: 200;
+    @header("Cache-Control") cacheControl: "no-store";
+    @body body: MeetingType[];
+  }
+  | ApiErrorResponse<500>;
